@@ -11,6 +11,8 @@ interface PredictionHistoryProps {
   season: Season;
   show?: Show;
   loggedIn: boolean;
+  // The user's predictions failed to load: say so instead of "No prediction".
+  predictionsError?: boolean;
 }
 
 const Person = ({ contestant, season, show, mark, placement }: {
@@ -27,7 +29,7 @@ const Person = ({ contestant, season, show, mark, placement }: {
 );
 
 // Past episodes: what the user predicted next to what actually happened.
-const PredictionHistory = ({ episodes, predictionsByEpisode, season, show, loggedIn }: PredictionHistoryProps) => {
+const PredictionHistory = ({ episodes, predictionsByEpisode, season, show, loggedIn, predictionsError }: PredictionHistoryProps) => {
   const byId = new Map(season.contestants.map((c) => [c.id, c]));
 
   if (episodes.length === 0) {
@@ -67,7 +69,7 @@ const PredictionHistory = ({ episodes, predictionsByEpisode, season, show, logge
                         const c = byId.get(id);
                         return c ? <Person key={id} contestant={c} season={season} show={show} mark={markFor(id, i + 1)} placement={ep.isFinale ? i + 1 : undefined} /> : null;
                       })
-                    : <span className="history-empty">No prediction</span>}
+                    : <span className="history-empty">{predictionsError ? "Couldn't load" : "No prediction"}</span>}
                 </div>
               </div>
             )}

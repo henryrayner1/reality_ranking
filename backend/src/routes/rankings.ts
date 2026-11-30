@@ -175,13 +175,12 @@ export default function rankingsRouter(prisma: PrismaClient) {
     res.json({ seasonId, type, episodes, overall });
   });
 
-  router.get("/userRankings", async (req, res) => {
-    const { userId } = req.query;
-    if (!userId || typeof userId !== "string") {
-      return res.status(400).json({ error: "userId is required" });
-    }
+  // The logged-in user's own rankings. Scoped by token, like
+  // /api/predictions/mine: it used to be /userRankings?userId=, which (with
+  // the public /api/users/lookup?email=) let anyone read anyone's rankings.
+  router.get("/mine", requireUser(), async (_req, res) => {
     const rankings = await prisma.ranking.findMany({
-      where: { userId: userId },
+      where: { userId: res.locals.userId },
       include: {episode: true},
       orderBy: {
           episode: {

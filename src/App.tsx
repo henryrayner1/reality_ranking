@@ -3,7 +3,7 @@ import "./App.css";
 import Homepage from "./components/Homepage/Homepage";
 import { Routes, Route, Navigate, useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
-import { checkUserLoggedIn, userLogout } from "./utils/util";
+import { checkUserLoggedIn, SESSION_EXPIRED_EVENT, userLogout } from "./utils/util";
 import { AccountTypes } from "./utils/Constants";
 import { setUser } from "./redux/slices/userSlice";
 import { useAppDispatch } from "./redux/hooks";
@@ -41,6 +41,18 @@ function App() {
   useEffect(() => {
     initializeData();
   }, []);
+
+  // apiFetch already cleared the stored session after a 401; mirror that in
+  // Redux and ask the user to log in again.
+  useEffect(() => {
+    const onExpired = () => {
+      dispatch(setUser(null));
+      setInitialIsLogin(true);
+      setLoginDisplayFlag(true);
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
+  }, [dispatch]);
 
   const openAuthModal = (isLogin = true) => {
     setInitialIsLogin(isLogin);

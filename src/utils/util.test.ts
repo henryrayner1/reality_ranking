@@ -1,4 +1,4 @@
-import { buildOwnInsights, buildPastRankingColumn, checkUserLoggedIn, createUser, formatPlacement, getEliminatedInEpisode, getEliminations, getFirstName, getIconLabel, getPredictionName, getRankedPositions, normalizeRankedIds, uploadContestantPhoto } from "./util";
+import { buildOwnInsights, buildPastRankingColumn, checkUserLoggedIn, createUser, getUserRankings, SESSION_EXPIRED_EVENT, formatPlacement, getEliminatedInEpisode, getEliminations, getFirstName, getIconLabel, getPredictionName, getRankedPositions, normalizeRankedIds, uploadContestantPhoto } from "./util";
 import { backendUrl } from "./apiBase";
 import type { Elimination, Ranking } from "./Constants";
 
@@ -34,6 +34,44 @@ describe("login tokens", () => {
 
     expect(checkUserLoggedIn()).toBeNull();
     expect(localStorage.getItem("user")).toBeNull();
+  });
+
+  const tokenWithExp = (exp: number) =>
+    `${btoa(JSON.stringify({ sub: "u1", exp })).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}.sig`;
+
+  it("treats a session with an expired token as logged out and clears it", () => {
+    localStorage.setItem("user", JSON.stringify({ id: "u1", email: "a@b.com", accountType: "ADMIN", token: tokenWithExp(Date.now() - 1000) }));
+
+    expect(checkUserLoggedIn()).toBeNull();
+    expect(localStorage.getItem("user")).toBeNull();
+  });
+
+  it("keeps a session whose token hasn't expired", () => {
+    localStorage.setItem("user", JSON.stringify({ id: "u1", email: "a@b.com", accountType: "ADMIN", token: tokenWithExp(Date.now() + 60_000) }));
+
+    expect(checkUserLoggedIn()?.id).toBe("u1");
+  });
+
+  it("logs out and fires the session-expired event when the server rejects the token", async () => {
+    localStorage.setItem("user", JSON.stringify({ id: "u1", email: "a@b.com", accountType: "ADMIN", token: "abc.def" }));
+    mockFetch({ error: "Your session has expired" }, 401);
+    const onExpired = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+
+    await expect(getUserRankings()).rejects.toThrow();
+
+    window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    expect(localStorage.getItem("user")).toBeNull();
+    expect(onExpired).toHaveBeenCalledTimes(1);
+  });
+
+  it("fetches the user's own rankings by token, not by user id", async () => {
+    localStorage.setItem("user", JSON.stringify({ id: "u1", email: "a@b.com", accountType: "ADMIN", token: "abc.def" }));
+    const fetchSpy = mockFetch([]);
+
+    await getUserRankings();
+
+    expect(fetchSpy.mock.calls[0][0]).toBe(backendUrl("/api/rankings/mine"));
   });
 
   it("rejects signup for an existing email instead of storing the error as a user", async () => {
