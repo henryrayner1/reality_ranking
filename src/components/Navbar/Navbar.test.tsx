@@ -19,21 +19,23 @@ describe("Navbar", () => {
     expect(hideMenu).toHaveBeenCalledTimes(1);
   });
 
-  it("shows Login (not My Rankings/Admin) when logged out", () => {
+  it("shows Login (not My Rankings/My Predictions/Admin) when logged out", () => {
     renderWithProviders(
       <Navbar loggedIn={false} isAdmin={false} onLoginClick={() => {}} onLogoutClick={() => {}} />
     );
     expect(screen.getByText("Login")).toBeInTheDocument();
     expect(screen.queryByText("My Rankings")).not.toBeInTheDocument();
+    expect(screen.queryByText("My Predictions")).not.toBeInTheDocument();
     expect(screen.queryByText("Admin")).not.toBeInTheDocument();
   });
 
-  it("shows My Rankings and the user's email when logged in", () => {
+  it("shows My Rankings, My Predictions and the user's email when logged in", () => {
     renderWithProviders(
       <Navbar loggedIn isAdmin={false} onLoginClick={() => {}} onLogoutClick={() => {}} />,
       { preloadedState: { user: { value: { id: "u1", email: "a@b.com", accountType: "USER" } } } }
     );
     expect(screen.getByText("My Rankings")).toBeInTheDocument();
+    expect(screen.getByText("My Predictions")).toBeInTheDocument();
     expect(screen.getByText("a@b.com")).toBeInTheDocument();
     expect(screen.getByText("Logout")).toBeInTheDocument();
     expect(screen.queryByText("Admin")).not.toBeInTheDocument();

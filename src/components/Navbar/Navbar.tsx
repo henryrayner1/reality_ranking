@@ -89,9 +89,9 @@ const Navbar = (props) => {
                         {props.loggedIn && <li className="nav-item">
                             <NavLink className="nav-link" to={rankingPath} onClick={collapseMobileMenu}>My Rankings</NavLink>
                         </li>}
-                        <li className="nav-item">
-                            <NavLink className="nav-link" to={predictionsPath} onClick={collapseMobileMenu}>Predictions</NavLink>
-                        </li>
+                        {props.loggedIn && <li className="nav-item">
+                            <NavLink className="nav-link" to={predictionsPath} onClick={collapseMobileMenu}>My Predictions</NavLink>
+                        </li>}
                         <li className="nav-item">
                             <NavLink className="nav-link" to={insightsPath} onClick={collapseMobileMenu}>Insights</NavLink>
                         </li>
