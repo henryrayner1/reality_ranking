@@ -48,4 +48,24 @@ describe("ContestantSelect", () => {
     await user.click(await screen.findByText("Amy"));
     expect(onChange).toHaveBeenCalledWith("c2");
   });
+
+  it("shows full names on a show set to display full names", async () => {
+    const user = userEvent.setup();
+    const show = { id: "sh1", name: "Drag", displayFullName: true } as any;
+    render(<ContestantSelect contestants={contestants} show={show} selectedContestantId="c1" onChange={() => {}} />);
+    await user.click(screen.getByRole("button", { name: "Zed Zephyr" }));
+    expect(await screen.findByText("Amy Adams")).toBeInTheDocument();
+  });
+
+  it("uses nicknames and two-word first names otherwise", async () => {
+    const user = userEvent.setup();
+    const named: Contestant[] = [
+      { id: "c3", name: "Thien An Nguyen", seasonId: "s1", firstNameHasSpace: true },
+      { id: "c4", name: "Robert Smith", seasonId: "s1", nickname: "Bobby" },
+    ] as Contestant[];
+    render(<ContestantSelect contestants={named} selectedContestantId={null} onChange={() => {}} />);
+    await user.click(screen.getByRole("button", { name: "All Contestants" }));
+    expect(await screen.findByText("Thien An")).toBeInTheDocument();
+    expect(screen.getByText("Bobby")).toBeInTheDocument();
+  });
 });
