@@ -118,6 +118,9 @@ const Predictions = () => {
     if (predictionsQuery.isLoading) {
       return <>{heading}<p className="prediction-placeholder">Loading...</p></>;
     }
+    if (predictionsQuery.isError) {
+      return <>{heading}<p className="prediction-placeholder">Couldn't load your predictions. Try refreshing the page.</p></>;
+    }
 
     const shared = {
       contestants: remaining,
@@ -172,6 +175,7 @@ const Predictions = () => {
               season={currSeason}
               show={currShow ?? undefined}
               loggedIn={!!user}
+              predictionsError={predictionsQuery.isError}
             />
           </section>
         )}

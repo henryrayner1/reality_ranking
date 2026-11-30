@@ -59,10 +59,12 @@ export const useEliminationsBySeason = (seasonId: string | undefined) =>
     enabled: !!seasonId,
   });
 
+// Keyed on the user id so switching accounts never shows the previous
+// user's cached rankings, though the request itself is token-scoped.
 export const useUserRankings = (userId: string | undefined) =>
   useQuery({
     queryKey: userRankingsQueryKey(userId),
-    queryFn: () => getUserRankings(userId as string),
+    queryFn: () => getUserRankings(),
     enabled: !!userId,
   });
 

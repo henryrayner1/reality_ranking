@@ -1,14 +1,42 @@
 import type { Contestant, Elimination, EliminationEntry, Episode, InsightsResponse, Prediction, PredictionInsightsEpisode, Ranking, RankType, Season, Show } from "./Constants";
 import { backendUrl } from "./apiBase";
 
-// Every request carries the logged-in user's token (if any); the backend only
-// requires it on admin routes, and ignores it everywhere else.
-const apiFetch = (path: string, init?: RequestInit) => {
+// Fired on window when the backend rejects the stored token (401). App
+// listens for it to log the user out in Redux and open the login modal.
+export const SESSION_EXPIRED_EVENT = 'auth:session-expired';
+
+// Every request carries the logged-in user's token (if any); the backend
+// requires it on admin routes and on the user's own data (rankings,
+// predictions), and ignores it everywhere else.
+const apiFetch = async (path: string, init?: RequestInit) => {
   const token = checkUserLoggedIn()?.token;
   if (!token) return fetch(backendUrl(path), init);
   const headers = new Headers(init?.headers);
   headers.set('Authorization', `Bearer ${token}`);
-  return fetch(backendUrl(path), { ...init, headers });
+  const res = await fetch(backendUrl(path), { ...init, headers });
+  // A 401 on a request that carried a token means the server no longer
+  // accepts it (expired, or AUTH_TOKEN_SECRET rotated). Without this the
+  // page kept looking logged in while every token-scoped read failed and
+  // rendered as empty data (e.g. "No prediction"). Only clear the session
+  // if it's still the one we sent, in case the user logged in again meanwhile.
+  if (res.status === 401 && checkUserLoggedIn()?.token === token) {
+    localStorage.removeItem('user');
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  }
+  return res;
+};
+
+// The token's expiry (ms), read from its (base64url JSON) payload; null if
+// it can't be decoded. Only used to log out early on the client: the server
+// still verifies the signature and expiry on every request.
+const getTokenExpiry = (token: string): number | null => {
+  try {
+    const payload = token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/');
+    const { exp } = JSON.parse(atob(payload));
+    return typeof exp === 'number' ? exp : null;
+  } catch {
+    return null;
+  }
 };
 
 export const getUserId = async (email: string) => {
@@ -65,9 +93,12 @@ export const checkUserLoggedIn = () => {
   if (userStr) {
     try {
       const user = JSON.parse(userStr);
-      // A session saved before login tokens existed has no token, and every
-      // admin request would fail with it, so treat it as logged out.
-      if (user && user.id && user.email && user.token) {
+      // A session saved before login tokens existed has no token, and an
+      // expired token is rejected by every token-scoped route, so treat
+      // either as logged out rather than looking logged in while every
+      // request for the user's own data fails.
+      const exp = user?.token ? getTokenExpiry(user.token) : null;
+      if (user && user.id && user.email && user.token && (exp === null || exp > Date.now())) {
         return user;
       }
       localStorage.removeItem('user');
@@ -173,8 +204,9 @@ export const savePrediction = async (episodeId: string, contestantIds: string[])
   return res.json();
 };
 
-export const getUserRankings = async (userId: string) => {
-  const rankingsRes = await apiFetch(`/api/rankings/userRankings?userId=${userId}`);
+// The logged-in user's own rankings, scoped by their token (no userId param).
+export const getUserRankings = async () => {
+  const rankingsRes = await apiFetch('/api/rankings/mine');
   if (!rankingsRes.ok) throw new Error('Failed to fetch user rankings');
   const rankingsData = await rankingsRes.json();
   return rankingsData;
