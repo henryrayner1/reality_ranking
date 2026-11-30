@@ -574,6 +574,7 @@ const RankingComponent2 = () => {
       {currShow && (
         <ContestantSelect
           contestants={currSeason?.contestants ?? []}
+          show={currShow}
           selectedContestantId={selectedContestantId}
           onChange={setSelectedContestantId}
         />
