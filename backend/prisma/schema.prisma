@@ -20,9 +20,15 @@ model User {
 model Show {
   id          String      @id @unique @default(cuid())
   name        String
-  seasons     Season[]
+  seasons     Season[]    @relation("ShowSeasons")
+  // The show's current season: what the Ranking, Insights and Predictions
+  // pages show, and what DAILY episode creation and the homepage's
+  // "Currently airing" group use. Null only for a show with no seasons.
+  // Deleting it is handled in DELETE /api/shows/deleteSeason, which moves the
+  // show to its highest-numbered remaining season.
+  currentSeasonId String? @unique
+  currentSeason   Season? @relation("CurrentSeason", fields: [currentSeasonId], references: [id], onDelete: SetNull)
   network     String      @default("")
-  currSeason  Int         @default(1)
   rankingMode RankingMode @default(EPISODE)
   logoUrl     String?
   // Predictions page shows contestants' full names instead of first names
@@ -35,9 +41,9 @@ model Show {
 model Season {
   id            String       @id @unique @db.VarChar()
   showId        String
-  show          Show         @relation(fields: [showId], references: [id], onDelete: Cascade)
+  show          Show         @relation("ShowSeasons", fields: [showId], references: [id], onDelete: Cascade)
+  currentOfShow Show?        @relation("CurrentSeason")
   seasonNumber  Int
-  isCurrent     Boolean      @default(false)
   premiereDate  DateTime?
   // Optional moment pre-season ranking opens. Setting it creates the season's
   // pre-season Episode row (Episode.isPreSeason); that column stays rankable

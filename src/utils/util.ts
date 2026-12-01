@@ -605,7 +605,9 @@ export const buildOwnInsights = (
   return { seasonId, type, episodes, overall };
 };
 
-export const addShow = async (show: Partial<Show>) => {
+// firstSeasonNumber: the number of the season created along with the show,
+// which becomes its current season.
+export const addShow = async (show: Partial<Show> & { firstSeasonNumber?: number }) => {
   const response = await apiFetch('/api/shows/add', {
     method: 'POST',
     headers: {
@@ -614,7 +616,6 @@ export const addShow = async (show: Partial<Show>) => {
     body: JSON.stringify({
       name: show.name,
       network: show.network,
-      currSeason: show.currSeason,
       rankingMode: show.rankingMode
      }),
   });
@@ -625,7 +626,7 @@ export const addShow = async (show: Partial<Show>) => {
 
   const showRes = await response.json();
 
-  const seasonRes = await addSeason({ showId: showRes.id, seasonNumber: showRes.currSeason, contestants: [], isCurrent: true });
+  await addSeason({ showId: showRes.id, seasonNumber: show.firstSeasonNumber ?? 1, contestants: [], makeCurrent: true });
   return showRes;
 }
 
@@ -755,13 +756,15 @@ export const uploadShowLogo = async (file: File, showName: string) => {
   return `${data.file as string}?v=${Date.now()}`;
 };
 
-export const addSeason = async (season: Partial<Season>) => {
+// makeCurrent: also make it the show's current season (a show's first
+// season always becomes current, whatever this says).
+export const addSeason = async (season: Partial<Season> & { makeCurrent?: boolean }) => {
   const seasonRes = await apiFetch('/api/shows/addSeason', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ showId: season.showId, seasonNumber: season.seasonNumber, cast: season.contestants, isCurrent: season.isCurrent, premiereDate: season.premiereDate}),
+    body: JSON.stringify({ showId: season.showId, seasonNumber: season.seasonNumber, cast: season.contestants, makeCurrent: season.makeCurrent, premiereDate: season.premiereDate}),
   });
   if (!seasonRes.ok) {
     const msg = await seasonRes.text().catch(() => 'Failed to add season');

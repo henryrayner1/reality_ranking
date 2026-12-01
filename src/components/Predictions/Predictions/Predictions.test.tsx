@@ -12,14 +12,12 @@ const makeShows = (overrides: Record<string, unknown> = {}, episodes?: unknown[]
   {
     id: "s1",
     name: "Survivor",
-    currSeason: 1,
     rankingMode: "EPISODE",
     ...overrides,
     seasons: [
       {
         id: "se1",
         showId: "s1",
-        isCurrent: true,
         seasonNumber: 1,
         contestants: [
           { id: "a", name: "Alice Smith", seasonId: "se1" },

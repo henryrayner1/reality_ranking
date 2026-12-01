@@ -2,8 +2,8 @@ import { render, screen } from "@testing-library/react";
 import ContestantPhoto from "./ContestantPhoto";
 import type { Season, Show } from "../../utils/Constants";
 
-const show: Show = { id: "show1", name: "Survivor", currSeason: 51 };
-const season: Season = { id: "se1", showId: "show1", isCurrent: true, seasonNumber: 51, contestants: [] };
+const show: Show = { id: "show1", name: "Survivor" };
+const season: Season = { id: "se1", showId: "show1", seasonNumber: 51, contestants: [] };
 
 describe("ContestantPhoto", () => {
   it("shows the stored photo with no name label", () => {

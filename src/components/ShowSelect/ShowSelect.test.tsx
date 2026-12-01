@@ -4,8 +4,8 @@ import ShowSelect from "./ShowSelect";
 import type { Season, Show } from "../../utils/Constants";
 
 const shows: Show[] = [
-  { id: "s1", name: "Drag Race", currSeason: 1 },
-  { id: "s2", name: "Survivor", currSeason: 3 },
+  { id: "s1", name: "Drag Race" },
+  { id: "s2", name: "Survivor" },
 ];
 
 describe("ShowSelect", () => {
@@ -34,9 +34,9 @@ describe("ShowSelect", () => {
   it("lists shows alphabetically regardless of the order they're passed in", async () => {
     const user = userEvent.setup();
     const unsorted: Show[] = [
-      { id: "a", name: "Survivor", currSeason: 1 },
-      { id: "b", name: "Big Brother", currSeason: 1 },
-      { id: "c", name: "Drag Race", currSeason: 1 },
+      { id: "a", name: "Survivor" },
+      { id: "b", name: "Big Brother" },
+      { id: "c", name: "Drag Race" },
     ];
     render(<ShowSelect shows={unsorted} onSelectShow={() => {}} />);
 
@@ -47,12 +47,12 @@ describe("ShowSelect", () => {
 
   it("lists currently airing shows first, then the rest, each alphabetically", async () => {
     const user = userEvent.setup();
-    const season = (endDate: string | null) => [{ id: "x", showId: "x", isCurrent: true, seasonNumber: 1, contestants: [], endDate } as Season];
+    const season = (endDate: string | null) => [{ id: "x", showId: "x", seasonNumber: 1, contestants: [], endDate } as Season];
     const grouped: Show[] = [
-      { id: "a", name: "Survivor", currSeason: 1, seasons: season(null) },
-      { id: "b", name: "Big Brother", currSeason: 1, seasons: season("2020-01-01T00:00:00.000Z") },
-      { id: "c", name: "Amazing Race", currSeason: 1, seasons: season(null) },
-      { id: "d", name: "All Stars", currSeason: 1, seasons: season("2020-01-01T00:00:00.000Z") },
+      { id: "a", name: "Survivor", seasons: season(null), currentSeasonId: "x" },
+      { id: "b", name: "Big Brother", seasons: season("2020-01-01T00:00:00.000Z"), currentSeasonId: "x" },
+      { id: "c", name: "Amazing Race", seasons: season(null), currentSeasonId: "x" },
+      { id: "d", name: "All Stars", seasons: season("2020-01-01T00:00:00.000Z"), currentSeasonId: "x" },
     ];
     render(<ShowSelect shows={grouped} onSelectShow={() => {}} />);
 

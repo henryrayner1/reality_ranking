@@ -12,13 +12,12 @@ vi.mock("react-router-dom", async (importOriginal) => {
   return { ...actual, useNavigate: () => mockNavigate };
 });
 
-const episodeShow: Show = { id: "s1", name: "Survivor", currSeason: 2, rankingMode: "EPISODE" };
-const dailyShow: Show = { id: "s2", name: "Big Brother", currSeason: 1, rankingMode: "DAILY" };
+const episodeShow: Show = { id: "s1", name: "Survivor", rankingMode: "EPISODE", currentSeasonId: "se1" };
+const dailyShow: Show = { id: "s2", name: "Big Brother", rankingMode: "DAILY" };
 
 const makeSeason = (overrides: Partial<Season> = {}): Season => ({
   id: "se1",
   showId: "s1",
-  isCurrent: true,
   contestants: [],
   seasonNumber: 2,
   ...overrides,
@@ -38,7 +37,7 @@ describe("AdminSeasons", () => {
     const user = userEvent.setup();
     vi.spyOn(queries, "useShows").mockReturnValue({ data: [episodeShow], isLoading: false } as any);
     vi.spyOn(queries, "useSeasons").mockReturnValue({
-      data: [makeSeason({ id: "se1", seasonNumber: 2 }), makeSeason({ id: "se0", seasonNumber: 1, isCurrent: false })],
+      data: [makeSeason({ id: "se1", seasonNumber: 2 }), makeSeason({ id: "se0", seasonNumber: 1 })],
       isLoading: false,
     } as any);
     renderWithProviders(<AdminSeasons showId="s1" seasonId="se1" />);
@@ -88,13 +87,76 @@ describe("AdminSeasons", () => {
     await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/admin/survivor/3"));
   });
 
-  it("falls back to the next-highest season when deleting the current season", async () => {
+  it("makes a non-current season the current one", async () => {
     const user = userEvent.setup();
     vi.spyOn(queries, "useShows").mockReturnValue({ data: [episodeShow], isLoading: false } as any);
     vi.spyOn(queries, "useSeasons").mockReturnValue({
       data: [
-        makeSeason({ id: "se1", seasonNumber: 2, isCurrent: true }),
-        makeSeason({ id: "se0", seasonNumber: 1, isCurrent: false }),
+        makeSeason({ id: "se1", seasonNumber: 2 }),
+        makeSeason({ id: "se3", seasonNumber: 3 }),
+      ],
+      isLoading: false,
+    } as any);
+    renderWithProviders(<AdminSeasons showId="s1" seasonId="se3" />);
+
+    await user.click(screen.getByText("Make current"));
+
+    expect(window.confirm).toHaveBeenCalled();
+    await waitFor(() => expect(util.changeCurrentSeason).toHaveBeenCalledWith("s1", "se3"));
+  });
+
+  it("has no Make current button on the current season", () => {
+    vi.spyOn(queries, "useShows").mockReturnValue({ data: [episodeShow], isLoading: false } as any);
+    vi.spyOn(queries, "useSeasons").mockReturnValue({ data: [makeSeason()], isLoading: false } as any);
+    renderWithProviders(<AdminSeasons showId="s1" seasonId="se1" />);
+    expect(screen.queryByText("Make current")).not.toBeInTheDocument();
+  });
+
+  it("makes a new season current by default only when it's the highest number", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(queries, "useShows").mockReturnValue({ data: [episodeShow], isLoading: false } as any);
+    vi.spyOn(queries, "useSeasons").mockReturnValue({ data: [makeSeason({ seasonNumber: 2 })], isLoading: false } as any);
+    renderWithProviders(<AdminSeasons showId="s1" seasonId="se1" />);
+
+    await user.click(screen.getByText("+ New season"));
+    const toggle = screen.getByRole("switch", { name: "Make this the current season" });
+    await user.type(screen.getByPlaceholderText("47"), "1");
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    await user.clear(screen.getByPlaceholderText("47"));
+    await user.type(screen.getByPlaceholderText("47"), "3");
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+
+    await user.click(screen.getByText("Add season"));
+    expect(util.addSeason).toHaveBeenCalledWith(
+      expect.objectContaining({ showId: "s1", seasonNumber: 3, makeCurrent: true }),
+      expect.anything()
+    );
+  });
+
+  it("lets the admin opt a new season out of becoming current", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(queries, "useShows").mockReturnValue({ data: [episodeShow], isLoading: false } as any);
+    vi.spyOn(queries, "useSeasons").mockReturnValue({ data: [makeSeason({ seasonNumber: 2 })], isLoading: false } as any);
+    renderWithProviders(<AdminSeasons showId="s1" seasonId="se1" />);
+
+    await user.click(screen.getByText("+ New season"));
+    await user.type(screen.getByPlaceholderText("47"), "3");
+    await user.click(screen.getByRole("switch", { name: "Make this the current season" }));
+    await user.click(screen.getByText("Add season"));
+    expect(util.addSeason).toHaveBeenCalledWith(
+      expect.objectContaining({ seasonNumber: 3, makeCurrent: false }),
+      expect.anything()
+    );
+  });
+
+  // The backend moves the show to its highest-numbered remaining season.
+  it("deletes the current season and drops the season from the URL", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(queries, "useShows").mockReturnValue({ data: [episodeShow], isLoading: false } as any);
+    vi.spyOn(queries, "useSeasons").mockReturnValue({
+      data: [
+        makeSeason({ id: "se1", seasonNumber: 2 }),
+        makeSeason({ id: "se0", seasonNumber: 1 }),
       ],
       isLoading: false,
     } as any);
@@ -103,8 +165,8 @@ describe("AdminSeasons", () => {
     await user.click(screen.getByText("Remove"));
 
     expect(util.deleteSeason).toHaveBeenCalledWith("se1");
-    await waitFor(() => expect(util.changeCurrentSeason).toHaveBeenCalledWith("s1", "se0"));
     await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/admin/survivor"));
+    expect(util.changeCurrentSeason).not.toHaveBeenCalled();
   });
 
   it("saves and clears the season end date/time", async () => {

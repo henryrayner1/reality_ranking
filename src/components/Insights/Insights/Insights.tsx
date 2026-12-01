@@ -4,6 +4,7 @@ import { type Ranking, type RankType } from "../../../utils/Constants";
 import { useNavigate, useParams } from "react-router-dom";
 import { useEliminationsBySeason, usePredictionInsights, useRankingsInsights, useShowTree, useShows, useUserRankings } from "../../../hooks/queries";
 import { slugifyShowName } from "../../../utils/slug";
+import { getCurrentSeason } from "../../../utils/episodeRankability";
 import { buildOwnInsights } from "../../../utils/util";
 import ShowSelect from "../../ShowSelect/ShowSelect";
 import SeasonSelect from "../SeasonSelect/SeasonSelect";
@@ -40,7 +41,7 @@ const Insights = () => {
   // this fallback, that one intermediate render hits the !currSeason branch
   // in InsightsRankingTable/ContestantDetailPanel and flashes their loading
   // circle even though every relevant query is already cached.
-  const defaultSeason = seasons.find((s) => s.seasonNumber === currShow?.currSeason) ?? seasons[seasons.length - 1] ?? null;
+  const defaultSeason = getCurrentSeason(currShow);
   const currSeason = seasons.find((s) => s.id === selectedSeasonId) ?? defaultSeason;
 
   const favoriteInsightsQuery = useRankingsInsights(currSeason?.id, "FAVORITE");

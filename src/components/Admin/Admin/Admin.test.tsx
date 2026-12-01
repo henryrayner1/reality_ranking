@@ -10,13 +10,13 @@ vi.mock("../AdminEpisodes/AdminEpisodes", () => ({ default: ({ seasonId }: { sea
 vi.mock("../AdminEliminations/AdminEliminations", () => ({ default: ({ seasonId }: { seasonId: string }) => <div>eliminations:{seasonId}</div> }));
 
 const survivorSeasons = [
-  { id: "se1", showId: "s1", seasonNumber: 1, isCurrent: false, contestants: [] },
-  { id: "se2", showId: "s1", seasonNumber: 2, isCurrent: true, contestants: [] },
-  { id: "se3", showId: "s1", seasonNumber: 3, isCurrent: false, contestants: [] },
+  { id: "se1", showId: "s1", seasonNumber: 1, contestants: [] },
+  { id: "se2", showId: "s1", seasonNumber: 2, contestants: [] },
+  { id: "se3", showId: "s1", seasonNumber: 3, contestants: [] },
 ];
 const shows = [
-  { id: "s1", name: "Survivor", currSeason: 2, seasons: survivorSeasons },
-  { id: "s2", name: "Big Brother", currSeason: 1, seasons: [] },
+  { id: "s1", name: "Survivor", seasons: survivorSeasons, currentSeasonId: "se2" },
+  { id: "s2", name: "Big Brother", seasons: [] },
 ];
 
 describe("Admin", () => {

@@ -14,18 +14,16 @@ vi.mock("react-avatar-editor", () => ({
   default: () => <div data-testid="avatar-editor-stub" />,
 }));
 
-const show: Show = { id: "s1", name: "Survivor", currSeason: 2 };
+const show: Show = { id: "s1", name: "Survivor" };
 const otherSeason: Season = {
   id: "se0",
   showId: "s1",
-  isCurrent: false,
   seasonNumber: 1,
   contestants: [{ id: "c0", name: "Old Timer", seasonId: "se0", status: "ACTIVE" }],
 };
 const season: Season = {
   id: "se1",
   showId: "s1",
-  isCurrent: true,
   seasonNumber: 2,
   contestants: [
     { id: "c1", name: "Active One", seasonId: "se1", status: "ACTIVE" },

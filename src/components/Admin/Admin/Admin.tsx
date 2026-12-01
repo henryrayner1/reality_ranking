@@ -8,6 +8,7 @@ import AdminEliminations from "../AdminEliminations/AdminEliminations";
 import * as AdminUI from "../../../utils/AdminComponents";
 import { useSeasons, useShows } from "../../../hooks/queries";
 import { slugifyShowName } from "../../../utils/slug";
+import { getCurrentSeason } from "../../../utils/episodeRankability";
 import type { Season } from "../../../utils/Constants";
 
 const Admin = () => {
@@ -22,8 +23,8 @@ const Admin = () => {
   // URL doesn't name a season (or names one that doesn't exist).
   const currSeason: Season | undefined =
     seasons.find(s => String(s.seasonNumber) === seasonNumber)
-    ?? seasons.find(s => s.isCurrent || s.seasonNumber === currShow?.currSeason)
-    ?? seasons.reduce((max: Season | undefined, s: Season) => (!max || s.seasonNumber > max.seasonNumber ? s : max), undefined);
+    ?? getCurrentSeason(currShow && { ...currShow, seasons })
+    ?? undefined;
 
   return (
     <div className="admin-page" style={{ background: 'var(--color-background-tertiary,#f5f5f3)' }}>

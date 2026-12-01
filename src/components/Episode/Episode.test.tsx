@@ -19,12 +19,11 @@ const contestants: Contestant[] = [
 const season: Season = {
   id: "se1",
   showId: "show1",
-  isCurrent: true,
   contestants,
   seasonNumber: 1,
 };
 
-const show = { id: "show1", name: "Survivor", currSeason: 1 };
+const show = { id: "show1", name: "Survivor" };
 
 const baseProps = {
   currEpisode: { id: "e1", episodeNumber: 3 },

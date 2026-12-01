@@ -13,14 +13,14 @@ const contestants = ["Ann Ash", "Bea Bell", "Cal Cole", "Dee Dunn", "Eve Eng"].m
 }));
 
 const season = {
-  id: "se1", showId: "s1", isCurrent: true, seasonNumber: 1, contestants,
+  id: "se1", showId: "s1", seasonNumber: 1, contestants,
   episodes: [
     { id: "e1", episodeNumber: 1, seasonId: "se1", airDate: past(14), eliminations: [elim("a")] },
     { id: "e2", episodeNumber: 2, seasonId: "se1", airDate: past(7), eliminationCount: 0, eliminations: [] },
     { id: "e3", episodeNumber: 3, seasonId: "se1", airDate: past(1), isFinale: true, eliminations: [elim("c", 1), elim("b", 2)] },
   ],
 } as unknown as Season;
-const show: Show = { id: "s1", name: "Survivor", currSeason: 1 };
+const show: Show = { id: "s1", name: "Survivor" };
 
 const insights: PredictionInsightsEpisode[] = [
   { episodeId: "e1", episodeNumber: 1, isFinale: false, predictorCount: 4, votes: { a: 2, b: 2 } },

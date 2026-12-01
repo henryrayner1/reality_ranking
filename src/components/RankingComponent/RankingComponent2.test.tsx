@@ -40,13 +40,12 @@ const episode1: Episode = { id: "e1", episodeNumber: 1, seasonId: "se1", airDate
 const season: Season = {
   id: "se1",
   showId: "s1",
-  isCurrent: true,
   seasonNumber: 1,
   contestants,
   episodes: [episode1],
 };
 
-const show: Show = { id: "s1", name: "Survivor", currSeason: 1, rankingMode: "EPISODE" };
+const show: Show = { id: "s1", name: "Survivor", rankingMode: "EPISODE" };
 const showTree = { ...show, seasons: [season] };
 
 const loggedInUser = { id: "u1", email: "a@b.com", accountType: "USER" as const };

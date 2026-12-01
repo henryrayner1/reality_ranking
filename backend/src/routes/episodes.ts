@@ -20,13 +20,12 @@ export default function episodesRouter(prisma: PrismaClient) {
   router.get("/byShow/:showId", async (req, res) => {
     const { showId } = req.params;
 
-    const show = await prisma.show.findUnique({ where: { id: showId }, select: { rankingMode: true } });
-    if (show?.rankingMode === "DAILY") {
-      const currentSeason = await prisma.season.findFirst({
-        where: { showId, isCurrent: true },
-        select: { id: true, premiereDate: true, endDate: true },
-      });
-      if (currentSeason) await ensureTodaysDailyEpisode(prisma, currentSeason);
+    const show = await prisma.show.findUnique({
+      where: { id: showId },
+      select: { rankingMode: true, currentSeason: { select: { id: true, premiereDate: true, endDate: true } } },
+    });
+    if (show?.rankingMode === "DAILY" && show.currentSeason) {
+      await ensureTodaysDailyEpisode(prisma, show.currentSeason);
     }
 
     const episodes = await prisma.episode.findMany({

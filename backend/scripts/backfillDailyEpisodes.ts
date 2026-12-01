@@ -14,8 +14,7 @@ async function main() {
   const dailyShows = await prisma.show.findMany({
     where: { rankingMode: "DAILY" },
     include: {
-      seasons: {
-        where: { isCurrent: true },
+      currentSeason: {
         include: { episodes: { where: { dayKey: { not: null } }, orderBy: { dayKey: "asc" } } },
       },
     },
@@ -24,7 +23,7 @@ async function main() {
   const before = new Map(
     dailyShows.map((show) => [
       show.id,
-      new Map(show.seasons.map((season) => [season.id, season.episodes.map((e) => ({ dayKey: e.dayKey, episodeNumber: e.episodeNumber, isBackfilled: e.isBackfilled }))])),
+      new Map((show.currentSeason ? [show.currentSeason] : []).map((season) => [season.id, season.episodes.map((e) => ({ dayKey: e.dayKey, episodeNumber: e.episodeNumber, isBackfilled: e.isBackfilled }))])),
     ])
   );
 
@@ -33,15 +32,14 @@ async function main() {
   const after = await prisma.show.findMany({
     where: { rankingMode: "DAILY" },
     include: {
-      seasons: {
-        where: { isCurrent: true },
+      currentSeason: {
         include: { episodes: { where: { dayKey: { not: null } }, orderBy: { dayKey: "asc" } } },
       },
     },
   });
 
   for (const show of after) {
-    for (const season of show.seasons) {
+    for (const season of show.currentSeason ? [show.currentSeason] : []) {
       const beforeRows = before.get(show.id)?.get(season.id) ?? [];
       const beforeKeys = new Set(beforeRows.map((r) => r.dayKey));
       const created = season.episodes.filter((e) => !beforeKeys.has(e.dayKey));

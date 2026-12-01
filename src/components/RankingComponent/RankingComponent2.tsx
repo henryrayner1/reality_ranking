@@ -12,7 +12,7 @@ import { Tooltip } from "react-tooltip";
 import "react-tooltip/dist/react-tooltip.css";
 import ShowSelect from "../ShowSelect/ShowSelect";
 import { useNavigate, useParams } from "react-router-dom";
-import { isRankableNow, getTodayDayKey, isSeasonEnded, isPreSeasonVisible, isPreSeasonOpen, formatEpisodeHeading, getFinaleEpisode, isFinaleResultsPending } from "../../utils/episodeRankability";
+import { isRankableNow, getTodayDayKey, isSeasonEnded, isPreSeasonVisible, isPreSeasonOpen, formatEpisodeHeading, getFinaleEpisode, isFinaleResultsPending, getCurrentSeason } from "../../utils/episodeRankability";
 import RankingCountdown from "../RankingCountdown/RankingCountdown";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEliminations, useShows, useShowTree, useUserRankings, userRankingsQueryKey } from "../../hooks/queries";
@@ -66,7 +66,7 @@ const RankingComponent2 = () => {
   const currShowTree = useShowTree(showId);
   const currShow = currShowTree.data;
 
-  const currSeason = currShow?.seasons?.find(s => s.seasonNumber === currShow?.currSeason) ?? null;
+  const currSeason = getCurrentSeason(currShow);
   const hasRankableSeason = !!currSeason?.episodes?.length;
 
   const userRankingsQuery = useUserRankings(user?.id);
@@ -568,7 +568,7 @@ const RankingComponent2 = () => {
         />
       {currShow && (
         <h1 className="font-bold rank-type-heading">
-          Current Season: <span className="rank-type-heading-number">{currShow.currSeason}</span>
+          Current Season: <span className="rank-type-heading-number">{currSeason?.seasonNumber}</span>
         </h1>
       )}
       {currShow && (

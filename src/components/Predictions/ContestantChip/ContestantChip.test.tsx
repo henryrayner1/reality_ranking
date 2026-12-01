@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import ContestantChip from "./ContestantChip";
 import type { Contestant, Season } from "../../../utils/Constants";
 
-const season = { id: "se1", showId: "s1", isCurrent: true, seasonNumber: 1, contestants: [] } as unknown as Season;
+const season = { id: "se1", showId: "s1", seasonNumber: 1, contestants: [] } as unknown as Season;
 
 describe("ContestantChip", () => {
   it("shows the photo and only the first name", () => {
@@ -23,7 +23,7 @@ describe("ContestantChip", () => {
     const c: Contestant = { id: "a", name: "William Smith", seasonId: "se1", nickname: "Bubba" };
     const { rerender } = render(<ContestantChip contestant={c} season={season} />);
     expect(screen.getByText("Bubba")).toBeInTheDocument();
-    rerender(<ContestantChip contestant={{ ...c, nickname: null }} season={season} show={{ id: "s", name: "Drag Race", currSeason: 1, displayFullName: true }} />);
+    rerender(<ContestantChip contestant={{ ...c, nickname: null }} season={season} show={{ id: "s", name: "Drag Race", displayFullName: true }} />);
     expect(screen.getByText("William Smith")).toBeInTheDocument();
   });
 

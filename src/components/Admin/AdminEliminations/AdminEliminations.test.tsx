@@ -6,13 +6,12 @@ import * as queries from "../../../hooks/queries";
 import * as util from "../../../utils/util";
 import type { Show, Season } from "../../../utils/Constants";
 
-// currSeason deliberately points at season 1 — the component must follow
-// the selected seasonId prop, not the show's current season.
-const show: Show = { id: "s1", name: "Survivor", currSeason: 1 };
+// The show's current season is deliberately season 1 — the component must
+// follow the selected seasonId prop, not the show's current season.
+const show: Show = { id: "s1", name: "Survivor", currentSeasonId: "se0" };
 const otherSeason: Season = {
   id: "se0",
   showId: "s1",
-  isCurrent: true,
   seasonNumber: 1,
   contestants: [{ id: "c0", name: "Other Season Person", seasonId: "se0", status: "ACTIVE" }],
   episodes: [{ id: "e0", episodeNumber: 7, seasonId: "se0" }],
@@ -20,7 +19,6 @@ const otherSeason: Season = {
 const season: Season = {
   id: "se1",
   showId: "s1",
-  isCurrent: true,
   seasonNumber: 2,
   contestants: [
     { id: "c1", name: "Active One", seasonId: "se1", status: "ACTIVE" },

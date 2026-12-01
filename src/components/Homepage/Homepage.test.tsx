@@ -14,7 +14,6 @@ vi.mock("react-router-dom", async (importOriginal) => {
 const makeShow = (overrides: Partial<Show> = {}): Show => ({
   id: "s1",
   name: "Survivor",
-  currSeason: 1,
   ...overrides,
 });
 
@@ -48,16 +47,16 @@ describe("Homepage", () => {
   });
 
   it("groups shows into airing and not airing, each sorted alphabetically", () => {
-    const season = (overrides: Partial<Season>) => ({ id: "x", showId: "x", isCurrent: true, seasonNumber: 1, ...overrides }) as Season;
+    const season = (overrides: Partial<Season>) => ({ id: "x", showId: "x", seasonNumber: 1, ...overrides }) as Season;
     const ended = [season({ endDate: "2020-01-01T00:00:00.000Z" })];
     const airing = [season({ endDate: null })];
     const shows = [
-      makeShow({ id: "a", name: "Survivor", seasons: airing }),
-      makeShow({ id: "b", name: "Big Brother", seasons: ended }),
-      makeShow({ id: "c", name: "Dancing with the Stars", seasons: airing }),
-      makeShow({ id: "d", name: "Amazing Race", seasons: ended }),
-      // Only a past (non-current) season, so nothing is airing.
-      makeShow({ id: "e", name: "Canada's Drag Race", seasons: [season({ isCurrent: false })] }),
+      makeShow({ id: "a", name: "Survivor", seasons: airing, currentSeasonId: "x" }),
+      makeShow({ id: "b", name: "Big Brother", seasons: ended, currentSeasonId: "x" }),
+      makeShow({ id: "c", name: "Dancing with the Stars", seasons: airing, currentSeasonId: "x" }),
+      makeShow({ id: "d", name: "Amazing Race", seasons: ended, currentSeasonId: "x" }),
+      // Has a season, but no current one, so nothing is airing.
+      makeShow({ id: "e", name: "Canada's Drag Race", seasons: [season({})], currentSeasonId: null }),
     ];
     vi.spyOn(queries, "useShows").mockReturnValue({ data: shows, isLoading: false } as any);
     renderWithProviders(<Homepage openAuthModal={() => {}} />);
