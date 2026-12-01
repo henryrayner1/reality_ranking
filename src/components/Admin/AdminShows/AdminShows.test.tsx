@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "../../../test/renderWithProviders";
 import AdminShows from "./AdminShows";
@@ -62,13 +62,14 @@ describe("AdminShows", () => {
     expect(util.addShow).not.toHaveBeenCalled();
   });
 
-  it("saves the Display full name toggle straight away", async () => {
+  it("saves the Prediction names choice straight away", async () => {
     const user = userEvent.setup();
     vi.spyOn(util, "updateShowDisplayFullName").mockResolvedValue({} as any);
     renderWithProviders(<AdminShows showId="s1" />);
-    const toggle = screen.getByRole("switch", { name: "Display full name" });
-    expect(toggle).toHaveAttribute("aria-checked", "false");
-    await user.click(toggle);
+    const group = screen.getByRole("radiogroup", { name: "Prediction names" });
+    expect(within(group).getByRole("radio", { name: "First name" })).toBeChecked();
+    expect(screen.getByText(/Predictions shows “Moh” rather than “Moh Dafok”/)).toBeInTheDocument();
+    await user.click(within(group).getByRole("radio", { name: "Full name" }));
     expect(util.updateShowDisplayFullName).toHaveBeenCalledWith("s1", true);
   });
 
@@ -125,7 +126,7 @@ describe("AdminShows", () => {
   it("removes the selected show after confirming and returns to /admin", async () => {
     const user = userEvent.setup();
     renderWithProviders(<AdminShows showId="s1" />);
-    await user.click(screen.getByText("Remove"));
+    await user.click(screen.getByRole("button", { name: "Delete show" }));
     expect(util.deleteShow).toHaveBeenCalledWith("s1");
     await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/admin"));
   });
@@ -134,7 +135,7 @@ describe("AdminShows", () => {
     const user = userEvent.setup();
     vi.spyOn(window, "confirm").mockReturnValue(false);
     renderWithProviders(<AdminShows showId="s1" />);
-    await user.click(screen.getByText("Remove"));
+    await user.click(screen.getByRole("button", { name: "Delete show" }));
     expect(util.deleteShow).not.toHaveBeenCalled();
   });
 });

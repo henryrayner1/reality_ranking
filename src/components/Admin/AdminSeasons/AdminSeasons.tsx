@@ -119,8 +119,12 @@ const AdminSeasons = ({ showId, seasonId }: AdminSeasonsProps) => {
 
   const isDaily = currShow?.rankingMode === RankingModes.DAILY;
 
+  const statusBadge = (season: Season) => isSeasonEnded(season)
+    ? <AdminUI.Badge label="Ended" variant="red" />
+    : <AdminUI.Badge label={isCurrent(season) ? 'Airing' : 'Not current'} variant={isCurrent(season) ? 'purple' : 'gray'} />;
+
   return (
-    <div className="admin-picker-row">
+    <div className="admin-panel">
       <div className="admin-picker-field">
         <span className="admin-picker-label">Season</span>
         <AdminUI.Select
@@ -137,110 +141,119 @@ const AdminSeasons = ({ showId, seasonId }: AdminSeasonsProps) => {
         <AdminUI.SecondaryButton onClick={() => setAdding(true)}>+ New season</AdminUI.SecondaryButton>
       </div>
       {currSeason && (
-        <div className="admin-picker-actions">
-          {isSeasonEnded(currSeason)
-            ? <AdminUI.Badge label="Ended" variant="red" />
-            : <AdminUI.Badge label={isCurrent(currSeason) ? 'Airing' : 'Complete'} variant={isCurrent(currSeason) ? 'purple' : 'green'} />}
-          {!isCurrent(currSeason) && (
-            <AdminUI.SecondaryButton
-              onClick={() => {
-                if (window.confirm(`Make season ${currSeason.seasonNumber} the current season? The Ranking, Insights and Predictions pages will switch to it.`)) setCurrent.mutate(currSeason);
-              }}
-              disabled={setCurrent.isPending}
+        <>
+          <div className="admin-settings">
+            <AdminUI.SettingRow
+              label="Status"
+              hint={isCurrent(currSeason) ? 'The Ranking, Insights and Predictions pages show this season.' : undefined}
             >
-              {setCurrent.isPending ? 'Saving...' : 'Make current'}
-            </AdminUI.SecondaryButton>
-          )}
-          {setCurrent.isError && <AdminUI.ErrorMsg />}
-          {isDaily && (
-            <label className="flex items-center gap-2 text-xs text-[#888]">
-              Premiere
-              <AdminUI.Input
-                type="date"
-                value={isoToDateInput(currSeason.premiereDate)}
-                onChange={e => updatePremiereDate.mutate({ seasonId: currSeason.id, premiereDate: e.target.value ? dateInputToIso(e.target.value) : null })}
-                style={{ width: 'auto' }}
-              />
-            </label>
-          )}
-          <AdminUI.DangerButton onClick={() => { if (window.confirm(`Delete season ${currSeason.seasonNumber}?`)) remove.mutate(currSeason.id) }} />
-        </div>
-      )}
-      {currSeason && (
-        <div className="admin-picker-row admin-season-end-row">
-          <label className="flex items-center gap-2 text-xs text-[#888]">
-            Pre-season opens
-            <AdminUI.Input
-              type="datetime-local"
-              aria-label="Pre-season ranking opens at"
-              value={startInput}
-              onChange={e => setStartInput(e.target.value)}
-              style={{ width: 'auto' }}
-            />
-          </label>
-          <AdminUI.SecondaryButton
-            onClick={() => startInput && updateStartDate.mutate({ seasonId: currSeason.id, startDate: new Date(startInput).toISOString() })}
-            disabled={!startInput || updateStartDate.isPending || startInput === isoToDateTimeLocal(currSeason.startDate)}
-          >
-            {updateStartDate.isPending ? 'Saving...' : 'Save start'}
-          </AdminUI.SecondaryButton>
-          {currSeason.startDate && (
-            <AdminUI.SecondaryButton
-              onClick={() => updateStartDate.mutate({ seasonId: currSeason.id, startDate: null })}
-              disabled={updateStartDate.isPending}
+              {statusBadge(currSeason)}
+              {!isCurrent(currSeason) && (
+                <AdminUI.SecondaryButton
+                  onClick={() => {
+                    if (window.confirm(`Make season ${currSeason.seasonNumber} the current season? The Ranking, Insights and Predictions pages will switch to it.`)) setCurrent.mutate(currSeason);
+                  }}
+                  disabled={setCurrent.isPending}
+                >
+                  {setCurrent.isPending ? 'Saving...' : 'Make current'}
+                </AdminUI.SecondaryButton>
+              )}
+              {setCurrent.isError && <AdminUI.ErrorMsg />}
+            </AdminUI.SettingRow>
+            {isDaily && (
+              <AdminUI.SettingRow label="Premiere" hint="A new day opens for ranking every day from this date.">
+                <div className="w-[11rem]">
+                  <AdminUI.Input
+                    type="date"
+                    aria-label="Premiere date"
+                    value={isoToDateInput(currSeason.premiereDate)}
+                    onChange={e => updatePremiereDate.mutate({ seasonId: currSeason.id, premiereDate: e.target.value ? dateInputToIso(e.target.value) : null })}
+                  />
+                </div>
+              </AdminUI.SettingRow>
+            )}
+            <AdminUI.SettingRow
+              label="Pre-season opens"
+              hint={!currSeason.startDate
+                ? 'No pre-season ranking'
+                : new Date(currSeason.startDate).getTime() > Date.now()
+                  ? `Pre-season ranking opens ${formatEndDate(currSeason.startDate)}`
+                  : isPreSeasonOpen(currSeason)
+                    ? (getFirstAirMs(currSeason) === Infinity
+                      ? 'Pre-season ranking open until the first episode airs'
+                      : `Pre-season ranking open — locks ${formatEndDate(new Date(getFirstAirMs(currSeason)).toISOString())}`)
+                    : 'Pre-season ranking locked — the first episode has aired'}
             >
-              Clear start
-            </AdminUI.SecondaryButton>
-          )}
-          <span className="text-xs text-[#888]">
-            {!currSeason.startDate
-              ? 'No pre-season ranking'
-              : new Date(currSeason.startDate).getTime() > Date.now()
-                ? `Pre-season ranking opens ${formatEndDate(currSeason.startDate)}`
-                : isPreSeasonOpen(currSeason)
-                  ? (getFirstAirMs(currSeason) === Infinity
-                    ? 'Pre-season ranking open until the first episode airs'
-                    : `Pre-season ranking open — locks ${formatEndDate(new Date(getFirstAirMs(currSeason)).toISOString())}`)
-                  : 'Pre-season ranking locked — the first episode has aired'}
-          </span>
-          {updateStartDate.isError && <AdminUI.ErrorMsg />}
-        </div>
-      )}
-      {currSeason && (
-        <div className="admin-picker-row admin-season-end-row">
-          <label className="flex items-center gap-2 text-xs text-[#888]">
-            Ends
-            <AdminUI.Input
-              type="datetime-local"
-              aria-label="Season end date and time"
-              value={endInput}
-              onChange={e => setEndInput(e.target.value)}
-              style={{ width: 'auto' }}
-            />
-          </label>
-          <AdminUI.SecondaryButton
-            onClick={() => endInput && updateEndDate.mutate({ seasonId: currSeason.id, endDate: new Date(endInput).toISOString() })}
-            disabled={!endInput || updateEndDate.isPending || endInput === isoToDateTimeLocal(currSeason.endDate)}
-          >
-            {updateEndDate.isPending ? 'Saving...' : 'Save end'}
-          </AdminUI.SecondaryButton>
-          {currSeason.endDate && (
-            <AdminUI.SecondaryButton
-              onClick={() => updateEndDate.mutate({ seasonId: currSeason.id, endDate: null })}
-              disabled={updateEndDate.isPending}
+              <div className="w-[13.5rem]">
+                <AdminUI.Input
+                  type="datetime-local"
+                  aria-label="Pre-season ranking opens at"
+                  value={startInput}
+                  onChange={e => setStartInput(e.target.value)}
+                />
+              </div>
+              <AdminUI.SecondaryButton
+                aria-label="Save pre-season start"
+                onClick={() => startInput && updateStartDate.mutate({ seasonId: currSeason.id, startDate: new Date(startInput).toISOString() })}
+                disabled={!startInput || updateStartDate.isPending || startInput === isoToDateTimeLocal(currSeason.startDate)}
+              >
+                {updateStartDate.isPending ? 'Saving...' : 'Save'}
+              </AdminUI.SecondaryButton>
+              {currSeason.startDate && (
+                <AdminUI.SecondaryButton
+                  aria-label="Clear pre-season start"
+                  onClick={() => updateStartDate.mutate({ seasonId: currSeason.id, startDate: null })}
+                  disabled={updateStartDate.isPending}
+                >
+                  Clear
+                </AdminUI.SecondaryButton>
+              )}
+              {updateStartDate.isError && <AdminUI.ErrorMsg />}
+            </AdminUI.SettingRow>
+            <AdminUI.SettingRow
+              label="Ends"
+              hint={currSeason.endDate
+                ? (isSeasonEnded(currSeason)
+                  ? `Ended ${formatEndDate(currSeason.endDate)} — rankings closed`
+                  : `Rankings close ${formatEndDate(currSeason.endDate)}`)
+                : (isDaily ? 'No end set — a new day opens every day' : 'No end set')}
             >
-              Clear end
-            </AdminUI.SecondaryButton>
-          )}
-          <span className="text-xs text-[#888]">
-            {currSeason.endDate
-              ? (isSeasonEnded(currSeason)
-                ? `Ended ${formatEndDate(currSeason.endDate)} — rankings closed`
-                : `Rankings close ${formatEndDate(currSeason.endDate)}`)
-              : (isDaily ? 'No end set — a new day opens every day' : 'No end set')}
-          </span>
-          {updateEndDate.isError && <AdminUI.ErrorMsg />}
-        </div>
+              <div className="w-[13.5rem]">
+                <AdminUI.Input
+                  type="datetime-local"
+                  aria-label="Season end date and time"
+                  value={endInput}
+                  onChange={e => setEndInput(e.target.value)}
+                />
+              </div>
+              <AdminUI.SecondaryButton
+                aria-label="Save end date"
+                onClick={() => endInput && updateEndDate.mutate({ seasonId: currSeason.id, endDate: new Date(endInput).toISOString() })}
+                disabled={!endInput || updateEndDate.isPending || endInput === isoToDateTimeLocal(currSeason.endDate)}
+              >
+                {updateEndDate.isPending ? 'Saving...' : 'Save'}
+              </AdminUI.SecondaryButton>
+              {currSeason.endDate && (
+                <AdminUI.SecondaryButton
+                  aria-label="Clear end date"
+                  onClick={() => updateEndDate.mutate({ seasonId: currSeason.id, endDate: null })}
+                  disabled={updateEndDate.isPending}
+                >
+                  Clear
+                </AdminUI.SecondaryButton>
+              )}
+              {updateEndDate.isError && <AdminUI.ErrorMsg />}
+            </AdminUI.SettingRow>
+          </div>
+          <div className="admin-panel-danger">
+            <AdminUI.DangerButton
+              onClick={() => { if (window.confirm(`Delete season ${currSeason.seasonNumber}, with its contestants, episodes and rankings?`)) remove.mutate(currSeason.id) }}
+              disabled={remove.isPending}
+            >
+              Delete season
+            </AdminUI.DangerButton>
+          </div>
+        </>
       )}
       {adding && (
         <AdminUI.Modal title="Add new season" onClose={closeAdd}>

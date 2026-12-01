@@ -162,7 +162,7 @@ describe("AdminSeasons", () => {
     } as any);
     renderWithProviders(<AdminSeasons showId="s1" seasonId="se1" />);
 
-    await user.click(screen.getByText("Remove"));
+    await user.click(screen.getByRole("button", { name: "Delete season" }));
 
     expect(util.deleteSeason).toHaveBeenCalledWith("se1");
     await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/admin/survivor"));
@@ -183,10 +183,10 @@ describe("AdminSeasons", () => {
     const input = screen.getByLabelText("Season end date and time");
     await user.clear(input);
     await user.type(input, "2999-07-04T21:30");
-    await user.click(screen.getByText("Save end"));
+    await user.click(screen.getByRole("button", { name: "Save end date" }));
     expect(util.updateSeasonEndDate).toHaveBeenCalledWith("se1", new Date("2999-07-04T21:30").toISOString());
 
-    await user.click(screen.getByText("Clear end"));
+    await user.click(screen.getByRole("button", { name: "Clear end date" }));
     expect(util.updateSeasonEndDate).toHaveBeenCalledWith("se1", null);
   });
 
@@ -204,10 +204,10 @@ describe("AdminSeasons", () => {
     const input = screen.getByLabelText("Pre-season ranking opens at");
     await user.clear(input);
     await user.type(input, "2999-05-10T12:00");
-    await user.click(screen.getByText("Save start"));
+    await user.click(screen.getByRole("button", { name: "Save pre-season start" }));
     expect(util.updateSeasonStartDate).toHaveBeenCalledWith("se1", new Date("2999-05-10T12:00").toISOString());
 
-    await user.click(screen.getByText("Clear start"));
+    await user.click(screen.getByRole("button", { name: "Clear pre-season start" }));
     expect(util.updateSeasonStartDate).toHaveBeenCalledWith("se1", null);
   });
 

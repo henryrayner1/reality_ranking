@@ -5,25 +5,6 @@
     margin: 0 auto;
 }
 
-.admin-picker-card {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    margin-bottom: 2rem;
-    padding: 1rem 1.25rem;
-    border: 1px solid #e5e5e5;
-    border-radius: 0.75rem;
-    background: #fff;
-}
-
-.admin-picker-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-}
-
 .admin-picker-field {
     display: flex;
     align-items: center;
@@ -48,28 +29,6 @@
 
 .admin-picker-field button {
     white-space: nowrap;
-}
-
-.admin-picker-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-/* Season end date/time controls — a full-width line of their own beneath
-   the season picker (nested inside that picker's wrapping flex row). */
-.admin-season-end-row {
-    flex-basis: 100%;
-    justify-content: flex-start;
-    gap: 0.5rem;
-    padding-left: 4rem;
-}
-
-@media screen and (max-width: 700px) {
-    .admin-season-end-row {
-        padding-left: 0;
-    }
 }
 
 .admin-section {
@@ -148,4 +107,81 @@
 
 .dropdown-menu {
     box-shadow: 0px 4px 8px rgba(0, 0, 0, 0.1);
+}
+/* Show and season panels: side by side on desktop, stacked on mobile. */
+.admin-picker-card {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem 2rem;
+    margin-bottom: 2rem;
+    padding: 1.25rem;
+    border: 1px solid #e5e5e5;
+    border-radius: 0.75rem;
+    background: #fff;
+    text-align: left;
+}
+
+.admin-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    min-width: 0;
+}
+
+.admin-panel .admin-picker-field {
+    max-width: none;
+    flex: none;
+}
+
+.admin-settings {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid #eee;
+}
+
+.admin-setting-row {
+    display: grid;
+    grid-template-columns: 8.5rem minmax(0, 1fr);
+    align-items: start;
+    gap: 0.75rem;
+    padding: 0.7rem 0;
+    border-bottom: 1px solid #f0f0f0;
+}
+
+.admin-setting-label {
+    line-height: 2.1rem;
+    font-size: 13px;
+    font-weight: 500;
+    color: #666;
+}
+
+/* Destructive actions sit apart from everyday settings, at the bottom of
+   their own panel. */
+.admin-panel-danger {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: auto;
+    padding-top: 0.25rem;
+}
+
+@media screen and (max-width: 900px) {
+    .admin-picker-card {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .admin-panel + .admin-panel {
+        padding-top: 1.25rem;
+        border-top: 1px solid #e5e5e5;
+    }
+}
+
+@media screen and (max-width: 480px) {
+    .admin-setting-row {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.35rem;
+    }
+
+    .admin-setting-label {
+        line-height: 1.4;
+    }
 }
