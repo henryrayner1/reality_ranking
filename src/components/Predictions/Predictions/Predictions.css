@@ -78,13 +78,6 @@
   color: var(--rk-muted);
 }
 
-/* Spinner in place of a card's content while it loads. */
-.prediction-loading {
-  display: flex;
-  justify-content: center;
-  padding: 1.5rem 1rem;
-}
-
 /* A saved prediction that can no longer come true (a pick has left). */
 .prediction-notice {
   margin: 0.75rem 0 0;

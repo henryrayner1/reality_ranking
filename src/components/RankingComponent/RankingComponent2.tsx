@@ -185,7 +185,7 @@ const RankingComponent2 = () => {
     return (
       <div className="rankings-page">
         <h1 className="font-bold text-gray-800 page-header">Ranking Page</h1>
-        <PageLoading />
+        <PageLoading fullPage />
       </div>
     );
   }

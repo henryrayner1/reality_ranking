@@ -79,7 +79,7 @@ function App() {
       onLoginClick={() => openAuthModal(true)}
       onLogoutClick={() => setLogoutConfirmDisplayFlag(true)}
     />
-    <Suspense fallback={<PageLoading />}>
+    <Suspense fallback={<PageLoading fullPage />}>
       <Routes>
           <Route path="/" element={<Homepage {...HomepageProps} />} />
           <Route path="/admin" element={isAdmin ? <Admin /> : <Navigate to="/" replace />} />
