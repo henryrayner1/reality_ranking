@@ -113,7 +113,7 @@ const Predictions = () => {
       return <>{heading}<p className="prediction-placeholder">Log in to make predictions.</p></>;
     }
     if (predictionsQuery.isLoading) {
-      return <>{heading}<p className="prediction-placeholder">Loading...</p></>;
+      return <>{heading}<div className="prediction-loading" role="status" aria-label="Loading"><div className="loading-circle" /></div></>;
     }
     if (predictionsQuery.isError) {
       return <>{heading}<p className="prediction-placeholder">Couldn't load your predictions. Try refreshing the page.</p></>;
@@ -156,7 +156,7 @@ const Predictions = () => {
   if (!showSlug || (!showId && shows.length > 0)) {
     body = <p className="prediction-placeholder">Please select a show.</p>;
   } else if (showTree.isLoading || !currShow) {
-    body = <p className="prediction-placeholder">Loading...</p>;
+    body = <div className="prediction-loading" role="status" aria-label="Loading"><div className="loading-circle" /></div>;
   } else if (isDaily) {
     body = <p className="prediction-placeholder">Predictions aren't available for daily shows yet.</p>;
   } else {
@@ -173,6 +173,7 @@ const Predictions = () => {
               show={currShow ?? undefined}
               loggedIn={!!user}
               predictionsError={predictionsQuery.isError}
+              predictionsLoading={predictionsQuery.isLoading}
             />
           </section>
         )}

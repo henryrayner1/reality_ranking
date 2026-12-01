@@ -46,6 +46,13 @@ describe("PredictionHistory", () => {
     expect(within(row).getByText("Winner: Bob")).toBeInTheDocument();
   });
 
+  it("leaves Your pick empty instead of \"No prediction\" while predictions load", () => {
+    render(<PredictionHistory episodes={episodes} predictionsByEpisode={new Map()} season={season} loggedIn predictionsLoading />);
+    expect(within(rowFor("Episode 2")).getByText("Your pick")).toBeInTheDocument();
+    expect(screen.queryByText("No prediction")).not.toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
   it("hides the user's picks when logged out", () => {
     render(<PredictionHistory episodes={episodes} predictionsByEpisode={new Map()} season={season} loggedIn={false} />);
     expect(screen.queryByText("Your pick")).not.toBeInTheDocument();
