@@ -66,6 +66,35 @@ describe("EliminationPicker", () => {
     expect(screen.getByText(/You have predicted/)).toHaveTextContent("Alice and Cara will go home");
   });
 
+  describe("when a saved pick has since left the competition", () => {
+    // Dan is on the season but no longer among those still in (his
+    // elimination was logged after the prediction was saved).
+    const dan: Contestant = { id: "d", name: "Dan Brown", seasonId: "se1" };
+    const seasonWithDan = { ...season, contestants: [...contestants, dan] } as Season;
+
+    it("still names them in the summary and says the prediction can't come true", () => {
+      renderPicker({ initialPicks: ["d"], hasSaved: true, season: seasonWithDan });
+      expect(screen.getByText(/You have predicted/)).toHaveTextContent("You have predicted Dan will go home this episode.");
+      expect(screen.getByRole("note")).toHaveTextContent("Dan has already left the competition, so this prediction can't come true.");
+    });
+
+    it("shows no notice when every pick is still in", () => {
+      renderPicker({ initialPicks: ["c"], hasSaved: true, season: seasonWithDan });
+      expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    });
+
+    it("frees their slot when updating a multi-elimination prediction", async () => {
+      const user = userEvent.setup();
+      const onSubmit = renderPicker({ count: 2, initialPicks: ["a", "d"], hasSaved: true, season: seasonWithDan });
+      await user.click(screen.getByRole("button", { name: "Update Prediction" }));
+      expect(option("Alice Smith")).toHaveAttribute("aria-pressed", "true");
+      await user.click(option("Bob Jones"));
+      expect(option("Bob Jones")).toHaveAttribute("aria-pressed", "true");
+      await user.click(screen.getByRole("button", { name: "Save Prediction" }));
+      expect(onSubmit).toHaveBeenCalledWith(["a", "b"]);
+    });
+  });
+
   it("reopens the picker on Update, saves only a changed pick, and Cancel restores the summary", async () => {
     const user = userEvent.setup();
     const onSubmit = renderPicker({ initialPicks: ["c"], hasSaved: true });

@@ -24,7 +24,13 @@ interface EliminationPickerProps {
 // shows as a summary, and "Update Prediction" reopens the picker. The page
 // remounts this component after a save, so it drops back to the summary.
 const EliminationPicker = ({ contestants, count, initialPicks, season, show, hasSaved, isSaving, error, onSubmit }: EliminationPickerProps) => {
-  const [picks, setPicks] = useState<string[]>(initialPicks);
+  // A saved pick can belong to someone who has since left: the page moves on
+  // to the next episode as soon as one airs, but the nightly sync only logs
+  // its elimination later, so that contestant is still pickable for a while.
+  // Drop them from the editable picks (they aren't in the grid, so they'd
+  // otherwise fill a slot that can't be cleared), but still name them below.
+  const remainingIds = new Set(contestants.map((c) => c.id));
+  const [picks, setPicks] = useState<string[]>(() => initialPicks.filter((id) => remainingIds.has(id)));
   const [editing, setEditing] = useState(!hasSaved);
 
   const toggle = (id: string) => {
@@ -42,8 +48,9 @@ const EliminationPicker = ({ contestants, count, initialPicks, season, show, has
 
   if (!editing) {
     const picked = initialPicks
-      .map((id) => contestants.find((c) => c.id === id))
+      .map((id) => contestants.find((c) => c.id === id) ?? season.contestants.find((c) => c.id === id))
       .filter((c): c is Contestant => !!c);
+    const departed = picked.filter((c) => !remainingIds.has(c.id));
     return (
       <div className="prediction-picker">
         <div className="prediction-summary">
@@ -56,6 +63,11 @@ const EliminationPicker = ({ contestants, count, initialPicks, season, show, has
             You have predicted <strong>{formatNameList(picked.map((c) => getPredictionName(c, show)))}</strong> will go home this episode.
           </p>
         </div>
+        {departed.length > 0 && (
+          <p className="prediction-notice" role="note">
+            {formatNameList(departed.map((c) => getPredictionName(c, show)))} {departed.length === 1 ? "has" : "have"} already left the competition, so this prediction can't come true. Update your prediction to pick someone still in.
+          </p>
+        )}
         <div className="prediction-actions">
           <button type="button" className="prediction-submit" onClick={() => setEditing(true)}>Update Prediction</button>
         </div>
