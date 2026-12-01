@@ -23,10 +23,16 @@ export const  TwoCol = ({ children }: { children: React.ReactNode }) => {
     return <div className="grid grid-cols-1 md:grid-cols-2 gap-4">{children}</div>;
 };
 
-export const Card = ({ title, children }: { title: string; children: React.ReactNode }) => {
+// Spacing here uses arbitrary values (p-[1.25rem], not p-5): Bootstrap's CSS
+// also defines p-*/m-* utilities, with !important and a different scale, and
+// its py-5 (3rem) used to leave a tall empty band above every card title.
+export const Card = ({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) => {
     return (
-        <div className="mb-4 rounded-xl border border-[#e5e5e5] bg-white py-5 px-3">
-            <div className="mb-4 border-b border-[#e5e5e5] pb-3 text-sm font-medium">{title}</div>
+        <div className="mb-[1rem] rounded-xl border border-[#e5e5e5] bg-white p-[1.25rem] text-left">
+            <div className="mb-[1rem] flex min-h-[1.75rem] items-center justify-between gap-2 border-b border-[#eee] pb-[0.75rem]">
+                <h3 className="m-0 text-[15px] font-semibold text-[#222]">{title}</h3>
+                {action}
+            </div>
             {children}
         </div>
     );
@@ -55,7 +61,7 @@ export const Toggle = ({ checked, onChange, disabled, title }: { checked: boolea
             title={title}
             disabled={disabled}
             onClick={() => !disabled && onChange(!checked)}
-            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border-none p-0 transition-colors duration-200 ${checked ? 'bg-[#596dff]' : 'bg-[#bcbcbc]'} ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border-none p-0 transition-colors duration-200 ${checked ? 'bg-[#7F77DD]' : 'bg-[#bcbcbc]'} ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
         >
             <span
                 aria-hidden="true"
@@ -71,11 +77,63 @@ export const PrimaryButton = ({ children, onClick, disabled, size = "md" }: { ch
     const sizeClass = size === "sm" ? 'border border-transparent px-[0.6rem] py-[0.3rem] text-xs' : 'border-none px-4 py-2 text-[13px]';
     return <button onClick={onClick} disabled={disabled} className={`rounded-lg font-medium text-white ${sizeClass} ${disabled ? 'cursor-not-allowed bg-[#aaa]' : 'cursor-pointer bg-[#7F77DD]'}`}>{children}</button>;
 };
-export const DangerButton = ({ onClick }: { onClick: () => void }) => {
-    return <button onClick={onClick} className="cursor-pointer rounded-lg border border-[#F7C1C1] bg-transparent px-[0.6rem] py-[0.3rem] text-xs text-[#A32D2D]">Remove</button>;
+export const DangerButton = ({ onClick, children = "Remove", disabled }: { onClick: () => void; children?: React.ReactNode; disabled?: boolean }) => {
+    return <button type="button" onClick={onClick} disabled={disabled} className={`rounded-lg border border-[#F7C1C1] bg-transparent px-[0.6rem] py-[0.3rem] text-xs text-[#A32D2D] ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:bg-[#FCEBEB]'}`}>{children}</button>;
 };
-export const SecondaryButton = ({ children, onClick, disabled }: { children: React.ReactNode; onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void; disabled?: boolean }) => {
-    return <button onClick={onClick} disabled={disabled} className={`rounded-lg border border-[#ccc] bg-transparent px-[0.6rem] py-[0.3rem] text-xs text-[#333] ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}>{children}</button>;
+
+// A choice between named options (rather than an on/off switch whose "off"
+// you have to work out). Native radio inputs, so arrow keys move between
+// options and tests can query role "radio" by its label.
+export const Segmented = <T extends string>({ label, name, options, value, onChange, disabled }: {
+    label: string;
+    name: string;
+    options: { value: T; label: string }[];
+    value: T;
+    onChange: (value: T) => void;
+    disabled?: boolean;
+}) => {
+    return (
+        <div role="radiogroup" aria-label={label} className={`inline-flex rounded-full bg-[#F0EFF6] p-[3px] ${disabled ? 'opacity-60' : ''}`}>
+            {options.map(option => {
+                const active = option.value === value;
+                return (
+                    <label
+                        key={option.value}
+                        className={`relative m-0 rounded-full px-[0.85rem] py-[0.3rem] text-[13px] leading-5 transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-[#7F77DD] ${active ? 'bg-white font-medium text-[#534AB7] shadow-[0_1px_3px_rgba(0,0,0,0.12)]' : 'text-[#666]'} ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+                    >
+                        <input
+                            type="radio"
+                            name={name}
+                            value={option.value}
+                            checked={active}
+                            disabled={disabled}
+                            onChange={() => onChange(option.value)}
+                            className="absolute h-px w-px overflow-hidden opacity-0"
+                        />
+                        {option.label}
+                    </label>
+                );
+            })}
+        </div>
+    );
+};
+
+// One labelled row of a settings panel: label on the left, control on the
+// right, with an optional muted hint under the control. Stacks on narrow
+// screens (see .admin-setting-row in Admin.css).
+export const SettingRow = ({ label, hint, children }: { label: string; hint?: React.ReactNode; children: React.ReactNode }) => {
+    return (
+        <div className="admin-setting-row">
+            <div className="admin-setting-label">{label}</div>
+            <div className="min-w-0">
+                <div className="flex min-h-[2.1rem] flex-wrap items-center gap-2">{children}</div>
+                {hint && <div className="mt-[0.35rem] text-xs text-[#888]">{hint}</div>}
+            </div>
+        </div>
+    );
+};
+export const SecondaryButton = ({ children, onClick, disabled, "aria-label": ariaLabel }: { children: React.ReactNode; onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void; disabled?: boolean; "aria-label"?: string }) => {
+    return <button type="button" onClick={onClick} disabled={disabled} aria-label={ariaLabel} className={`rounded-lg border border-[#ccc] bg-transparent px-[0.6rem] py-[0.3rem] text-xs text-[#333] ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}>{children}</button>;
 };
 export const ListItem = ({ left, right }: { left: React.ReactNode; right: React.ReactNode }) => {
     return <div className="flex items-center justify-between border-b border-[#e5e5e5] py-3">

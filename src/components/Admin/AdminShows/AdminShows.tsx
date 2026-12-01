@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { addShow, deleteShow, updateShowDisplayFullName, updateShowRankingMode } from "../../../utils/util";
+import { addShow, deleteShow, getPredictionName, updateShowDisplayFullName, updateShowRankingMode } from "../../../utils/util";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { RankingModes, type RankingMode, type Show } from "../../../utils/Constants";
@@ -7,6 +7,7 @@ import * as AdminUI from "../../../utils/AdminComponents";
 import { showsQueryKey, useShows } from "../../../hooks/queries";
 import { slugifyShowName } from "../../../utils/slug";
 import AdminShowLogo from "../AdminShowLogo/AdminShowLogo";
+import { getCurrentSeason } from "../../../utils/episodeRankability";
 
 interface AdminShowsProps {
     showId?: string;
@@ -14,6 +15,18 @@ interface AdminShowsProps {
 
 type NewShowForm = Partial<Show> & { firstSeasonNumber?: number };
 const EMPTY_FORM: NewShowForm = { firstSeasonNumber: 1, rankingMode: RankingModes.EPISODE };
+
+const RANKING_MODE_OPTIONS = [
+    { value: RankingModes.EPISODE, label: 'By episode' },
+    { value: RankingModes.DAILY, label: 'Daily' },
+];
+const NAME_OPTIONS = [
+    { value: 'first', label: 'First name' },
+    { value: 'full', label: 'Full name' },
+] as const;
+// Used for the "Prediction names" example when the current season has no
+// contestant whose full name differs from their first name.
+const EXAMPLE_CONTESTANT = { name: 'Moh Dafok' };
 
 const AdminShows = ({ showId }: AdminShowsProps) => {
     const navigate = useNavigate();
@@ -80,8 +93,14 @@ const AdminShows = ({ showId }: AdminShowsProps) => {
         }
     })
 
+    // A real contestant (whose full name differs from their first name) to
+    // show what the "Prediction names" choice does.
+    const exampleContestant = [...(getCurrentSeason(currShow)?.contestants ?? [])]
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .find(c => getPredictionName(c, { displayFullName: false }) !== c.name.trim()) ?? EXAMPLE_CONTESTANT;
+
     return (
-        <div className="admin-picker-row">
+        <div className="admin-panel">
             <div className="admin-picker-field">
                 <span className="admin-picker-label">Show</span>
                 <AdminUI.Select aria-label="Show" value={showId ?? ''} onChange={e => selectShow(e.target.value)}>
@@ -91,62 +110,72 @@ const AdminShows = ({ showId }: AdminShowsProps) => {
                 <AdminUI.SecondaryButton onClick={() => setAdding(true)}>+ New show</AdminUI.SecondaryButton>
             </div>
             {currShow && (
-                <div className="admin-picker-actions">
-                    <AdminShowLogo key={currShow.id} show={currShow} />
-                    {currShow.network && <span className="text-xs text-[#888]">{currShow.network}</span>}
-                    {/* Radios + an explicit Confirm rather than an instant toggle:
-                        switching to Daily makes the server auto-create a "Day N"
-                        episode per day (not undone by switching back), so a
-                        stray click shouldn't be able to trigger it. */}
-                    <div role="radiogroup" aria-label="Ranking mode" className="flex items-center gap-3 text-[13px] text-[#333]">
-                        {[{ value: RankingModes.EPISODE, label: 'By episode' }, { value: RankingModes.DAILY, label: 'Daily' }].map(option => (
-                            <label key={option.value} className="flex cursor-pointer items-center gap-1">
-                                <input
-                                    type="radio"
-                                    name={`ranking-mode-${currShow.id}`}
-                                    value={option.value}
-                                    checked={selectedMode === option.value}
-                                    disabled={updateMode.isPending}
-                                    onChange={() => { updateMode.reset(); setPendingMode({ showId: currShow.id, rankingMode: option.value }); }}
-                                    className="accent-[#7F77DD]"
-                                />
-                                {option.label}
-                            </label>
-                        ))}
-                    </div>
-                    {modeChanged && selectedMode && (
-                        <>
-                            <AdminUI.PrimaryButton
-                                onClick={() => updateMode.mutate({ showId: currShow.id, rankingMode: selectedMode })}
+                <>
+                    <div className="admin-settings">
+                        <AdminUI.SettingRow label="Logo" hint={currShow.network ? `Network: ${currShow.network}` : undefined}>
+                            <AdminShowLogo key={currShow.id} show={currShow} />
+                        </AdminUI.SettingRow>
+                        {/* An explicit Confirm rather than saving on click:
+                            switching to Daily makes the server auto-create a
+                            "Day N" episode per day (not undone by switching
+                            back), so a stray click shouldn't trigger it. */}
+                        <AdminUI.SettingRow
+                            label="Ranking mode"
+                            hint={modeChanged && selectedMode === RankingModes.DAILY && !updateMode.isError
+                                ? 'Creates an episode for each day since the season premiere'
+                                : undefined}
+                        >
+                            <AdminUI.Segmented
+                                label="Ranking mode"
+                                name={`ranking-mode-${currShow.id}`}
+                                options={RANKING_MODE_OPTIONS}
+                                value={selectedMode ?? RankingModes.EPISODE}
                                 disabled={updateMode.isPending}
-                                size="sm"
-                            >
-                                {updateMode.isPending ? (
-                                    <span className="inline-flex items-center gap-1.5">
-                                        <span aria-hidden="true" className="inline-block h-2.5 w-2.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                                        Saving...
-                                    </span>
-                                ) : 'Confirm'}
-                            </AdminUI.PrimaryButton>
-                            <AdminUI.SecondaryButton onClick={() => { updateMode.reset(); setPendingMode(null); }} disabled={updateMode.isPending}>Cancel</AdminUI.SecondaryButton>
-                            {selectedMode === RankingModes.DAILY && !updateMode.isError && (
-                                <span className="text-xs text-[#888]">Creates an episode for each day since the season premiere</span>
+                                onChange={mode => { updateMode.reset(); setPendingMode({ showId: currShow.id, rankingMode: mode }); }}
+                            />
+                            {modeChanged && selectedMode && (
+                                <>
+                                    <AdminUI.PrimaryButton
+                                        onClick={() => updateMode.mutate({ showId: currShow.id, rankingMode: selectedMode })}
+                                        disabled={updateMode.isPending}
+                                        size="sm"
+                                    >
+                                        {updateMode.isPending ? (
+                                            <span className="inline-flex items-center gap-1.5">
+                                                <span aria-hidden="true" className="inline-block h-2.5 w-2.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                                                Saving...
+                                            </span>
+                                        ) : 'Confirm'}
+                                    </AdminUI.PrimaryButton>
+                                    <AdminUI.SecondaryButton onClick={() => { updateMode.reset(); setPendingMode(null); }} disabled={updateMode.isPending}>Cancel</AdminUI.SecondaryButton>
+                                </>
                             )}
                             {updateMode.isError && <AdminUI.ErrorMsg />}
-                        </>
-                    )}
-                    <label className="flex items-center gap-2 text-[13px] text-[#333]" title="Show contestants' full names on the Predictions page instead of first names. Contestant icons always use first names.">
-                        <AdminUI.Toggle
-                            checked={!!currShow.displayFullName}
-                            disabled={updateFullName.isPending}
-                            onChange={(checked) => updateFullName.mutate({ showId: currShow.id, displayFullName: checked })}
-                            title="Display full name"
-                        />
-                        Display full name
-                    </label>
-                    {updateFullName.isError && <AdminUI.ErrorMsg />}
-                    <AdminUI.DangerButton onClick={() => { if (window.confirm(`Delete ${currShow.name}?`)) remove.mutate(currShow.id) }} />
-                </div>
+                        </AdminUI.SettingRow>
+                        <AdminUI.SettingRow
+                            label="Prediction names"
+                            hint={<>Predictions shows “{getPredictionName(exampleContestant, currShow)}” rather than “{getPredictionName(exampleContestant, { displayFullName: !currShow.displayFullName })}”. Contestant icons always use first names.</>}
+                        >
+                            <AdminUI.Segmented
+                                label="Prediction names"
+                                name={`prediction-names-${currShow.id}`}
+                                options={[...NAME_OPTIONS]}
+                                value={currShow.displayFullName ? 'full' : 'first'}
+                                disabled={updateFullName.isPending}
+                                onChange={choice => updateFullName.mutate({ showId: currShow.id, displayFullName: choice === 'full' })}
+                            />
+                            {updateFullName.isError && <AdminUI.ErrorMsg />}
+                        </AdminUI.SettingRow>
+                    </div>
+                    <div className="admin-panel-danger">
+                        <AdminUI.DangerButton
+                            onClick={() => { if (window.confirm(`Delete ${currShow.name}, with all its seasons, contestants, episodes and rankings?`)) remove.mutate(currShow.id) }}
+                            disabled={remove.isPending}
+                        >
+                            Delete show
+                        </AdminUI.DangerButton>
+                    </div>
+                </>
             )}
             {adding && (
                 <AdminUI.Modal title="Add new show" onClose={closeAdd}>
@@ -155,13 +184,14 @@ const AdminShows = ({ showId }: AdminShowsProps) => {
                         <AdminUI.FormGroup label="Network"><AdminUI.Input placeholder="e.g. CBS" value={form.network || ''} onChange={e => setForm(f => ({ ...f, network: e.target.value }))} /></AdminUI.FormGroup>
                         <AdminUI.FormGroup label="First season #"><AdminUI.Input type="number" placeholder="47" min={1} value={form.firstSeasonNumber || ''} onChange={e => setForm(f => ({ ...f, firstSeasonNumber: parseInt(e.target.value) || 1 }))} /></AdminUI.FormGroup>
                         <AdminUI.FormGroup label="Ranking mode">
-                            <div className="flex items-center gap-2">
-                                <AdminUI.Toggle
-                                    checked={form.rankingMode === RankingModes.DAILY}
-                                    onChange={checked => setForm(f => ({ ...f, rankingMode: checked ? RankingModes.DAILY : RankingModes.EPISODE }))}
-                                    title={form.rankingMode === RankingModes.DAILY ? 'Daily' : 'By episode'}
+                            <div>
+                                <AdminUI.Segmented
+                                    label="New show ranking mode"
+                                    name="new-show-ranking-mode"
+                                    options={RANKING_MODE_OPTIONS}
+                                    value={form.rankingMode ?? RankingModes.EPISODE}
+                                    onChange={mode => setForm(f => ({ ...f, rankingMode: mode }))}
                                 />
-                                <span className="text-sm text-[#333]">{form.rankingMode === RankingModes.DAILY ? 'Daily' : 'By episode'}</span>
                             </div>
                         </AdminUI.FormGroup>
                         <AdminUI.PrimaryButton onClick={() => form.name?.trim() && create.mutate(form)} disabled={create.isPending}>{create.isPending ? 'Adding...' : 'Add show'}</AdminUI.PrimaryButton>

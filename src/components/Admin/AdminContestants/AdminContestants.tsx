@@ -178,19 +178,26 @@ const AdminContestants = ({ showId, seasonId }: AdminContestantsProps) => {
                 }
               />
             </AdminUI.FormGroup>
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <AdminUI.Toggle
-                checked={!!contestant.firstNameHasSpace}
-                onChange={(checked) => setContestant((c) => ({ ...c, firstNameHasSpace: checked }))}
-                title="First name has a space"
-              />
-              <div style={{ fontSize: 13 }}>
-                <div>First name has a space</div>
-                <div style={{ color: "var(--color-text-secondary,#888)" }}>
-                  Icon label: {contestant.name?.trim() || contestant.nickname?.trim() ? getIconLabel(contestant.name ?? "", contestant.firstNameHasSpace, contestant.nickname) : "—"}
-                </div>
+            <AdminUI.FormGroup label="Icon label">
+              <div>
+                <AdminUI.Segmented
+                  label="Icon label"
+                  name="icon-label"
+                  options={[
+                    { value: "one", label: "First word" },
+                    { value: "two", label: "First two words" },
+                  ]}
+                  value={contestant.firstNameHasSpace ? "two" : "one"}
+                  onChange={(choice) => setContestant((c) => ({ ...c, firstNameHasSpace: choice === "two" }))}
+                />
               </div>
-            </div>
+              <div className="text-xs text-[#888]">
+                {contestant.nickname?.trim()
+                  ? "The nickname is used instead. "
+                  : "Use two words for first names like Thien An. "}
+                <span className="font-medium text-[#555]">Icon label: {contestant.name?.trim() || contestant.nickname?.trim() ? getIconLabel(contestant.name ?? "", contestant.firstNameHasSpace, contestant.nickname) : "—"}</span>
+              </div>
+            </AdminUI.FormGroup>
             <AdminUI.FormGroup label="Photo">
               <div
                 tabIndex={0}

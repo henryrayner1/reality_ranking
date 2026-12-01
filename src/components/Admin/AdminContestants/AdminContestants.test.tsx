@@ -64,14 +64,14 @@ describe("AdminContestants", () => {
     );
   });
 
-  it("previews the icon label and sends firstNameHasSpace when the toggle is on", async () => {
+  it("previews the icon label and sends firstNameHasSpace for a two-word first name", async () => {
     const user = userEvent.setup();
     renderWithProviders(<AdminContestants showId="s1" seasonId="se1" />);
 
     await user.type(screen.getByPlaceholderText("e.g. Tiyana Kaloko"), "Thien An Nguyen");
     expect(screen.getByText("Icon label: THIEN")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("switch", { name: "First name has a space" }));
+    await user.click(screen.getByRole("radio", { name: "First two words" }));
     expect(screen.getByText("Icon label: THIEN AN")).toBeInTheDocument();
 
     await user.click(screen.getByText("Add contestant", { selector: "button" }));
@@ -135,7 +135,7 @@ describe("AdminContestants", () => {
     renderWithProviders(<AdminContestants showId="s1" seasonId="se1" />);
 
     await user.click(screen.getAllByText("Edit")[0]);
-    await user.click(screen.getByRole("switch", { name: "First name has a space" }));
+    await user.click(screen.getByRole("radio", { name: "First two words" }));
     await user.click(screen.getByText("Save changes"));
 
     expect(util.updateContestant).toHaveBeenCalledWith("c1", { firstNameHasSpace: true });
