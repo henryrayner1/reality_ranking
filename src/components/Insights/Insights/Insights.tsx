@@ -98,7 +98,7 @@ const Insights = () => {
     return (
       <div className="insights-page">
         <h1 className="font-bold text-gray-800 page-header">Insights</h1>
-        <PageLoading />
+        <PageLoading fullPage />
       </div>
     );
   }

@@ -112,9 +112,6 @@ const Predictions = () => {
     if (!user) {
       return <>{heading}<p className="prediction-placeholder">Log in to make predictions.</p></>;
     }
-    if (predictionsQuery.isLoading) {
-      return <>{heading}<div className="prediction-loading" role="status" aria-label="Loading"><div className="loading-circle" /></div></>;
-    }
     if (predictionsQuery.isError) {
       return <>{heading}<p className="prediction-placeholder">Couldn't load your predictions. Try refreshing the page.</p></>;
     }
@@ -142,12 +139,17 @@ const Predictions = () => {
 
   // Until the show list arrives (a cold-starting backend can take a while),
   // show the same full-page loading circle as Ranking and Insights instead
-  // of an empty show dropdown. Every hook is above this return.
-  if (showTree.isLoading) {
+  // of an empty show dropdown. It also waits for the user's predictions, so
+  // the one circle stays put until the picker and both cards can appear
+  // together: the next-episode card is a short summary or a full picker
+  // depending on them, and a second circle under the show picker used to
+  // flash in a different spot just before they loaded. Every hook is above
+  // this return.
+  if (showTree.isLoading || predictionsQuery.isLoading) {
     return (
       <div>
         <h1 className="font-bold text-gray-800 page-header">Predictions</h1>
-        <PageLoading />
+        <PageLoading fullPage />
       </div>
     );
   }
@@ -155,8 +157,8 @@ const Predictions = () => {
   let body;
   if (!showSlug || (!showId && shows.length > 0)) {
     body = <p className="prediction-placeholder">Please select a show.</p>;
-  } else if (showTree.isLoading || !currShow) {
-    body = <div className="prediction-loading" role="status" aria-label="Loading"><div className="loading-circle" /></div>;
+  } else if (!currShow) {
+    body = <PageLoading fullPage />;
   } else if (isDaily) {
     body = <p className="prediction-placeholder">Predictions aren't available for daily shows yet.</p>;
   } else {
@@ -173,7 +175,6 @@ const Predictions = () => {
               show={currShow ?? undefined}
               loggedIn={!!user}
               predictionsError={predictionsQuery.isError}
-              predictionsLoading={predictionsQuery.isLoading}
             />
           </section>
         )}

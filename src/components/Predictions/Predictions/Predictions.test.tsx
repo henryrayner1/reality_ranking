@@ -59,15 +59,18 @@ describe("Predictions", () => {
     }
   });
 
-  it("shows a loading circle, not text, while the user's predictions load", async () => {
+  it("keeps the one full-page loading circle until the user's predictions load", async () => {
     vi.spyOn(util, "getMyPredictions").mockReturnValue(new Promise(() => {}));
     renderPage();
-    expect(await screen.findByText("Episode 2")).toBeInTheDocument();
-    expect(screen.getByRole("status", { name: "Loading" })).toBeInTheDocument();
-    expect(screen.queryByText("Loading...")).not.toBeInTheDocument();
-    // One spinner for the page; past episodes stay empty rather than claim
-    // "No prediction" before the picks have loaded.
-    expect(screen.getAllByRole("status")).toHaveLength(1);
+    // Wait until the shows have loaded and only the predictions are pending.
+    await waitFor(() => expect(util.getMyPredictions).toHaveBeenCalled());
+    expect(screen.getAllByRole("status", { name: "Loading" })).toHaveLength(1);
+    expect(document.querySelector(".page-loading-full")).toBeInTheDocument();
+    // No show picker or cards until then, so nothing appears in a second spot.
+    expect(screen.queryByText("Show:")).not.toBeInTheDocument();
+    // No cards yet: neither the next episode nor the past episodes list.
+    expect(screen.queryByText("Episode 2")).not.toBeInTheDocument();
+    expect(screen.queryByText("Past episodes")).not.toBeInTheDocument();
     expect(screen.queryByText("No prediction")).not.toBeInTheDocument();
   });
 

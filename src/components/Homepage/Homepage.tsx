@@ -36,7 +36,7 @@ const Homepage = (props: { openAuthModal: (isLogin?: boolean) => void }) => {
   };
 
   if (isLoading) {
-    return <PageLoading />;
+    return <PageLoading fullPage />;
   }
 
   const showGroups = groupShowsByAiring(shows);
