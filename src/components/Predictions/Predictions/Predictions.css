@@ -85,6 +85,17 @@
   padding: 1.5rem 1rem;
 }
 
+/* A saved prediction that can no longer come true (a pick has left). */
+.prediction-notice {
+  margin: 0.75rem 0 0;
+  padding: 0.6rem 0.85rem;
+  border-radius: 0.6rem;
+  background: #FAEEDA;
+  color: #854F0B;
+  font-size: 0.9rem;
+  text-align: center;
+}
+
 .prediction-placeholder {
   color: rgb(90, 85, 120);
   font-style: italic;
