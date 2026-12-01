@@ -12,12 +12,13 @@ interface AdminShowsProps {
     showId?: string;
 }
 
-const EMPTY_FORM: Partial<Show> = { currSeason: 1, rankingMode: RankingModes.EPISODE };
+type NewShowForm = Partial<Show> & { firstSeasonNumber?: number };
+const EMPTY_FORM: NewShowForm = { firstSeasonNumber: 1, rankingMode: RankingModes.EPISODE };
 
 const AdminShows = ({ showId }: AdminShowsProps) => {
     const navigate = useNavigate();
     const qc = useQueryClient()
-    const [form, setForm] = useState<Partial<Show>>(EMPTY_FORM)
+    const [form, setForm] = useState<NewShowForm>(EMPTY_FORM)
     const [adding, setAdding] = useState(false)
     const { data: shows = [] } = useShows()
     const currShow = shows.find(s => s.id === showId);
@@ -152,7 +153,7 @@ const AdminShows = ({ showId }: AdminShowsProps) => {
                     <div className="flex flex-col gap-3">
                         <AdminUI.FormGroup label="Show name"><AdminUI.Input placeholder="e.g. Survivor" value={form.name || ''} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} /></AdminUI.FormGroup>
                         <AdminUI.FormGroup label="Network"><AdminUI.Input placeholder="e.g. CBS" value={form.network || ''} onChange={e => setForm(f => ({ ...f, network: e.target.value }))} /></AdminUI.FormGroup>
-                        <AdminUI.FormGroup label="Current season #"><AdminUI.Input type="number" placeholder="47" min={1} value={form.currSeason || ''} onChange={e => setForm(f => ({ ...f, currSeason: parseInt(e.target.value) || 1 }))} /></AdminUI.FormGroup>
+                        <AdminUI.FormGroup label="First season #"><AdminUI.Input type="number" placeholder="47" min={1} value={form.firstSeasonNumber || ''} onChange={e => setForm(f => ({ ...f, firstSeasonNumber: parseInt(e.target.value) || 1 }))} /></AdminUI.FormGroup>
                         <AdminUI.FormGroup label="Ranking mode">
                             <div className="flex items-center gap-2">
                                 <AdminUI.Toggle

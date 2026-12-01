@@ -13,8 +13,8 @@ vi.mock("react-router-dom", async (importOriginal) => {
 });
 
 const shows: Show[] = [
-  { id: "s1", name: "Survivor", currSeason: 47, network: "CBS", rankingMode: "EPISODE" },
-  { id: "s2", name: "Big Brother", currSeason: 27, network: "CBS", rankingMode: "DAILY" },
+  { id: "s1", name: "Survivor", network: "CBS", rankingMode: "EPISODE" },
+  { id: "s2", name: "Big Brother", network: "CBS", rankingMode: "DAILY" },
 ];
 
 describe("AdminShows", () => {

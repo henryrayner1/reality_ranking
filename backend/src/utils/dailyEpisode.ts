@@ -155,9 +155,9 @@ export async function ensureTodaysDailyEpisode(
 export async function ensureTodaysDailyEpisodesForAllShows(prisma: PrismaClient): Promise<void> {
   const dailyShows = await prisma.show.findMany({
     where: { rankingMode: "DAILY" },
-    include: { seasons: { where: { isCurrent: true }, select: { id: true, premiereDate: true, endDate: true } } },
+    select: { currentSeason: { select: { id: true, premiereDate: true, endDate: true } } },
   });
   await Promise.all(
-    dailyShows.flatMap((show) => show.seasons.map((season) => ensureTodaysDailyEpisode(prisma, season)))
+    dailyShows.flatMap((show) => (show.currentSeason ? [ensureTodaysDailyEpisode(prisma, show.currentSeason)] : []))
   );
 }

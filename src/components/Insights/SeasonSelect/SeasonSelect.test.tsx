@@ -6,7 +6,6 @@ import type { Season } from "../../../utils/Constants";
 const makeSeason = (id: string, seasonNumber: number): Season => ({
   id,
   showId: "show1",
-  isCurrent: false,
   contestants: [],
   seasonNumber,
 });

@@ -21,7 +21,6 @@ vi.mock("react-avatar-editor", async () => {
 const makeShow = (overrides: Partial<Show> = {}): Show => ({
   id: "s1",
   name: "Brand New Show",
-  currSeason: 1,
   ...overrides,
 });
 

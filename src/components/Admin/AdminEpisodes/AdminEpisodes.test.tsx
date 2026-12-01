@@ -6,12 +6,12 @@ import * as queries from "../../../hooks/queries";
 import * as util from "../../../utils/util";
 import type { Show, Season } from "../../../utils/Constants";
 
-const episodeShow: Show = { id: "s1", name: "Survivor", currSeason: 2, rankingMode: "EPISODE" };
-const dailyShow: Show = { id: "s2", name: "Big Brother", currSeason: 1, rankingMode: "DAILY" };
+const episodeShow: Show = { id: "s1", name: "Survivor", rankingMode: "EPISODE" };
+const dailyShow: Show = { id: "s2", name: "Big Brother", rankingMode: "DAILY" };
 const makeSeasons = (episodes: Season["episodes"] = []): Season[] => [
-  { id: "se1", showId: "s1", isCurrent: true, contestants: [], seasonNumber: 2, episodes },
+  { id: "se1", showId: "s1", contestants: [], seasonNumber: 2, episodes },
   {
-    id: "se0", showId: "s1", isCurrent: false, contestants: [], seasonNumber: 1,
+    id: "se0", showId: "s1", contestants: [], seasonNumber: 1,
     episodes: [{ id: "old", episodeNumber: 9, seasonId: "se0", airDate: "2025-01-01T20:00:00.000Z" }],
   },
 ];

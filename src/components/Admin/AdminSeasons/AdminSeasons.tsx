@@ -42,14 +42,21 @@ const AdminSeasons = ({ showId, seasonId }: AdminSeasonsProps) => {
   const qc = useQueryClient()
   const [form, setForm] = useState<Partial<Season> & { premiereDateInput?: string }>({})
   const [adding, setAdding] = useState(false)
+  // null = follow the default: a new season becomes current when its number
+  // is higher than every existing one (the usual "next season" case), but
+  // not when backfilling an older season.
+  const [makeCurrent, setMakeCurrent] = useState<boolean | null>(null)
   const { data: shows = [] } = useShows()
   const currShow = shows.find(s => s.id === showId);
   const { data: seasons = [] } = useSeasons(showId)
   const currSeason = seasons.find(s => s.id === seasonId);
+  const isCurrent = (s: Season) => s.id === currShow?.currentSeasonId;
   const sortedSeasons = [...seasons].sort((a, b) => a.seasonNumber - b.seasonNumber);
   const showPath = currShow ? `/admin/${slugifyShowName(currShow.name)}` : '/admin';
 
-  const closeAdd = () => { setAdding(false); setForm({}); };
+  const closeAdd = () => { setAdding(false); setForm({}); setMakeCurrent(null); };
+  const highestSeasonNumber = sortedSeasons.length ? sortedSeasons[sortedSeasons.length - 1].seasonNumber : 0;
+  const newSeasonIsCurrent = makeCurrent ?? (form.seasonNumber ?? 0) > highestSeasonNumber;
 
   const create = useMutation({
     mutationFn: addSeason,
@@ -60,22 +67,9 @@ const AdminSeasons = ({ showId, seasonId }: AdminSeasonsProps) => {
     }
   })
   const remove = useMutation({
-    mutationFn: async (seasonId: string) => {
-      await deleteSeason(seasonId);
-      // The backend doesn't automatically move a show off a season that
-      // just got deleted — if it was the current one, point the show at
-      // whichever remaining season has the highest number (mirrors the
-      // old deleteSeasonAndCleanup Redux thunk's fallback logic).
-      const removedSeason = seasons.find(s => s.id === seasonId);
-      if (currShow && removedSeason && removedSeason.seasonNumber === currShow.currSeason) {
-        const nextSeason: Season | null = seasons
-          .filter(s => s.id !== seasonId)
-          .reduce((max: Season | null, s: Season) => (!max || s.seasonNumber > max.seasonNumber ? s : max), null);
-        if (nextSeason) {
-          await changeCurrentSeason(currShow.id, nextSeason.id);
-        }
-      }
-    },
+    // If this was the current season, the backend moves the show to its
+    // highest-numbered remaining season.
+    mutationFn: (seasonId: string) => deleteSeason(seasonId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: showsQueryKey() });
       // Drop the season number from the URL so the page falls back to the
@@ -83,6 +77,13 @@ const AdminSeasons = ({ showId, seasonId }: AdminSeasonsProps) => {
       navigate(showPath);
     }
   });
+  const setCurrent = useMutation({
+    mutationFn: (season: Season) => changeCurrentSeason(showId, season.id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: showsQueryKey() });
+    }
+  });
+
   // Held locally and saved explicitly (not on every change) — a
   // datetime-local input fires onChange while the admin is still typing.
   const [endInput, setEndInput] = useState(isoToDateTimeLocal(currSeason?.endDate));
@@ -131,7 +132,7 @@ const AdminSeasons = ({ showId, seasonId }: AdminSeasonsProps) => {
           }}
         >
           {!currSeason && <option value="">Select a season...</option>}
-          {sortedSeasons.map(s => <option key={s.id} value={s.id}>Season {s.seasonNumber}{isSeasonEnded(s) ? ' (ended)' : s.isCurrent ? ' (airing)' : ''}</option>)}
+          {sortedSeasons.map(s => <option key={s.id} value={s.id}>Season {s.seasonNumber}{isSeasonEnded(s) ? ' (ended)' : isCurrent(s) ? ' (airing)' : ''}</option>)}
         </AdminUI.Select>
         <AdminUI.SecondaryButton onClick={() => setAdding(true)}>+ New season</AdminUI.SecondaryButton>
       </div>
@@ -139,7 +140,18 @@ const AdminSeasons = ({ showId, seasonId }: AdminSeasonsProps) => {
         <div className="admin-picker-actions">
           {isSeasonEnded(currSeason)
             ? <AdminUI.Badge label="Ended" variant="red" />
-            : <AdminUI.Badge label={currSeason.isCurrent ? 'Airing' : 'Complete'} variant={currSeason.isCurrent ? 'purple' : 'green'} />}
+            : <AdminUI.Badge label={isCurrent(currSeason) ? 'Airing' : 'Complete'} variant={isCurrent(currSeason) ? 'purple' : 'green'} />}
+          {!isCurrent(currSeason) && (
+            <AdminUI.SecondaryButton
+              onClick={() => {
+                if (window.confirm(`Make season ${currSeason.seasonNumber} the current season? The Ranking, Insights and Predictions pages will switch to it.`)) setCurrent.mutate(currSeason);
+              }}
+              disabled={setCurrent.isPending}
+            >
+              {setCurrent.isPending ? 'Saving...' : 'Make current'}
+            </AdminUI.SecondaryButton>
+          )}
+          {setCurrent.isError && <AdminUI.ErrorMsg />}
           {isDaily && (
             <label className="flex items-center gap-2 text-xs text-[#888]">
               Premiere
@@ -237,7 +249,11 @@ const AdminSeasons = ({ showId, seasonId }: AdminSeasonsProps) => {
             {isDaily && (
               <AdminUI.FormGroup label="Premiere date"><AdminUI.Input type="date" value={form.premiereDateInput || ''} onChange={e => setForm(f => ({ ...f, premiereDateInput: e.target.value }))} /></AdminUI.FormGroup>
             )}
-            <AdminUI.PrimaryButton onClick={() => form.seasonNumber && create.mutate({ ...form, showId, premiereDate: form.premiereDateInput ? dateInputToIso(form.premiereDateInput) : undefined })} disabled={create.isPending}>{create.isPending ? 'Adding...' : 'Add season'}</AdminUI.PrimaryButton>
+            <label className="flex items-center gap-2 text-xs text-[#888]">
+              <AdminUI.Toggle checked={newSeasonIsCurrent} onChange={setMakeCurrent} title="Make this the current season" />
+              Make this the current season
+            </label>
+            <AdminUI.PrimaryButton onClick={() => form.seasonNumber && create.mutate({ ...form, showId, makeCurrent: newSeasonIsCurrent, premiereDate: form.premiereDateInput ? dateInputToIso(form.premiereDateInput) : undefined })} disabled={create.isPending}>{create.isPending ? 'Adding...' : 'Add season'}</AdminUI.PrimaryButton>
             {create.isError && <AdminUI.ErrorMsg />}
           </div>
         </AdminUI.Modal>

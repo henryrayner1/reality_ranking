@@ -62,20 +62,15 @@ export default function showsRouter(prisma: PrismaClient) {
 
     router.get("/current/:showId", async (req, res) => {
         const { showId } = req.params;
-        const show = await prisma.show.findUnique({ where: { id: showId }, select: { rankingMode: true } });
-        if (show?.rankingMode === "DAILY") {
-            const currentSeasonId = await prisma.season.findFirst({
-                where: { showId, isCurrent: true },
-                select: { id: true, premiereDate: true, endDate: true },
-            });
-            if (currentSeasonId) await ensureTodaysDailyEpisode(prisma, currentSeasonId);
-        }
+        const show = await prisma.show.findUnique({
+            where: { id: showId },
+            select: { rankingMode: true, currentSeason: { select: { id: true, premiereDate: true, endDate: true } } },
+        });
+        if (!show?.currentSeason) return res.json(null);
+        if (show.rankingMode === "DAILY") await ensureTodaysDailyEpisode(prisma, show.currentSeason);
 
-        const currentSeason = await prisma.season.findFirst({
-            where: {
-                showId: showId,
-                isCurrent: true
-            },
+        const currentSeason = await prisma.season.findUnique({
+            where: { id: show.currentSeason.id },
             include: {
                 contestants: true,
                 episodes: true,
@@ -94,7 +89,6 @@ export default function showsRouter(prisma: PrismaClient) {
             data: {
                 name: payload.name,
                 network: payload.network ?? "",
-                currSeason: payload.currSeason ?? 1,
                 rankingMode: payload.rankingMode ?? "EPISODE"
             }
         });
@@ -166,60 +160,54 @@ export default function showsRouter(prisma: PrismaClient) {
         res.json(updatedSeason);
     });
 
+    // Points the show at one of its own seasons (Show.currentSeasonId).
+    // Returns null if the season doesn't exist or belongs to another show.
+    const setCurrentSeason = async (showId: string, seasonId: string) => {
+        const season = await prisma.season.findUnique({ where: { id: seasonId } });
+        if (!season || season.showId !== showId) return null;
+        await prisma.show.update({ where: { id: showId }, data: { currentSeasonId: seasonId } });
+        return season;
+    };
+
     router.post("/changeCurrentSeason", requireAdmin(prisma), async (req, res) => {
         const { showId, newSeasonId } = req.body;
         if (!showId || !newSeasonId) {
             return res.status(400).json({ error: "showId and newSeasonId are required" });
         }
-
-        // Set all seasons of the show to is_current = false
-        await prisma.season.updateMany({
-            where: {
-                showId: showId
-            },
-            data: {
-                isCurrent: false
-            }
-        });
-        
-        // Set the new current season to isCurrent = true
-        const updatedSeason = await prisma.season.update({
-            where: {
-                id: newSeasonId
-            },
-            data: {
-                isCurrent: true
-            }
-        });
+        const updatedSeason = await setCurrentSeason(showId, newSeasonId);
+        if (!updatedSeason) {
+            return res.status(404).json({ error: "Season not found for this show" });
+        }
         res.json(updatedSeason);
     });
 
     router.post("/addSeason", requireAdmin(prisma), async (req, res) => {
         const randomId = Math.random().toString(36).substring(2, 12);
-        const { showId, seasonNumber, isCurrent, premiereDate } = req.body;
+        const { showId, seasonNumber, makeCurrent, premiereDate } = req.body;
         if (!showId || !seasonNumber) {
             return res.status(400).json({ error: "showId and seasonNumber are required" });
+        }
+        const show = await prisma.show.findUnique({
+            where: { id: showId },
+            select: { name: true, currentSeasonId: true }
+        });
+        if (!show) {
+            return res.status(404).json({ error: "Show not found" });
         }
         const newSeason = await prisma.season.create({
             data: {
                 id: randomId,
                 showId: showId,
                 seasonNumber: seasonNumber,
-                isCurrent: isCurrent ?? false,
                 premiereDate: premiereDate ?? null
             }
         });
+        // A show's first season is always its current one.
+        if (makeCurrent || !show.currentSeasonId) {
+            await setCurrentSeason(showId, newSeason.id);
+        }
 
-        const show = await prisma.show.findUnique({
-            where: {
-                id: showId
-            },
-            select: {
-                name: true
-            }
-        });
-
-        if (show?.name) {
+        if (show.name) {
             const showFolderName = toFolderSegment(show.name);
             const seasonFolderName = `season_${newSeason.seasonNumber}`;
             const seasonFolderPath = path.join(uploadsDirectory, showFolderName, seasonFolderName, "contestants");
@@ -231,9 +219,23 @@ export default function showsRouter(prisma: PrismaClient) {
 
     router.delete("/deleteSeason/:seasonId", requireAdmin(prisma), async (req, res) => {
         const { seasonId } = req.params;
-        await prisma.season.delete({
-            where: {
-                id: seasonId
+        await prisma.$transaction(async (tx) => {
+            const season = await tx.season.delete({
+                where: { id: seasonId },
+                select: { showId: true, currentOfShow: { select: { id: true } } },
+            });
+            // Deleting the current season sets Show.currentSeasonId to null
+            // (onDelete: SetNull); move the show to its highest-numbered
+            // remaining season instead, if it has one.
+            if (season.currentOfShow) {
+                const fallback = await tx.season.findFirst({
+                    where: { showId: season.showId },
+                    orderBy: { seasonNumber: "desc" },
+                    select: { id: true },
+                });
+                if (fallback) {
+                    await tx.show.update({ where: { id: season.showId }, data: { currentSeasonId: fallback.id } });
+                }
             }
         });
         res.json({ success: true });

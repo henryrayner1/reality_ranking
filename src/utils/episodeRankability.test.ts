@@ -1,5 +1,5 @@
-import { FINALE_RESULTS_PENDING_MS, formatEpisodeHeading, getFinaleEpisode, getFirstAirMs, isFinaleResultsPending, isPreSeasonOpen, isPreSeasonVisible } from "./episodeRankability";
-import type { Episode } from "./Constants";
+import { FINALE_RESULTS_PENDING_MS, formatEpisodeHeading, getCurrentSeason, getFinaleEpisode, getFirstAirMs, isFinaleResultsPending, isPreSeasonOpen, isPreSeasonVisible } from "./episodeRankability";
+import type { Episode, Season, Show } from "./Constants";
 
 const START = "2026-01-01T00:00:00.000Z";
 const FIRST_AIR = "2026-02-01T00:00:00.000Z";
@@ -94,5 +94,24 @@ describe("getFinaleEpisode", () => {
     const unmarked = episodes.map((e) => ({ ...e, isFinale: false }));
     expect(getFinaleEpisode({ episodes: unmarked, endDate: "2026-01-01T00:00:00.000Z" })?.id).toBe("e3");
     expect(getFinaleEpisode({ episodes: unmarked })).toBeNull();
+  });
+});
+
+describe("getCurrentSeason", () => {
+  const season = (id: string, seasonNumber: number) => ({ id, showId: "s1", seasonNumber, contestants: [] }) as Season;
+  const seasons = [season("se18", 18), season("se19", 19)];
+
+  it("returns the season Show.currentSeasonId points at, even when a later one exists", () => {
+    const show: Show = { id: "s1", name: "Drag Race", seasons, currentSeasonId: "se18" };
+    expect(getCurrentSeason(show)?.id).toBe("se18");
+  });
+
+  it("falls back to the highest-numbered season when currentSeasonId is missing", () => {
+    expect(getCurrentSeason({ id: "s1", name: "Drag Race", seasons })?.id).toBe("se19");
+  });
+
+  it("returns null for a show with no seasons, or no show", () => {
+    expect(getCurrentSeason({ id: "s1", name: "Drag Race", seasons: [], currentSeasonId: null })).toBeNull();
+    expect(getCurrentSeason(undefined)).toBeNull();
   });
 });

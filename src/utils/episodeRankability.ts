@@ -1,4 +1,4 @@
-import type { Episode, Show } from "./Constants";
+import type { Episode, Season, Show } from "./Constants";
 
 // Assumed fixed episode runtime used to compute when ranking opens.
 // Kept in sync by hand with backend/src/utils/episodeRankability.ts —
@@ -218,11 +218,22 @@ export const isPreSeasonOpen = (season: PreSeasonSeason | null | undefined, now:
 export const formatEpisodeHeading = (episodeNumber: number): string =>
   episodeNumber === PRE_SEASON_EPISODE_NUMBER ? "Pre" : String(episodeNumber);
 
+// The show's current season (Show.currentSeasonId), falling back to its
+// highest-numbered season if that id is missing, e.g. for the few minutes
+// a newly deployed frontend talks to a backend that doesn't send it yet.
+export const getCurrentSeason = (show: Show | null | undefined): Season | null => {
+  const seasons = show?.seasons ?? [];
+  return (
+    seasons.find((s) => s.id === show?.currentSeasonId) ??
+    seasons.reduce<Season | null>((max, s) => (!max || s.seasonNumber > max.seasonNumber ? s : max), null)
+  );
+};
+
 // Airing = the show has a current season that hasn't passed its end date,
 // the same rule as Admin's "(airing)" / "(ended)" season labels. A current
 // season with no endDate counts as airing indefinitely.
 export const isShowAiring = (show: Show, now: number = Date.now()): boolean => {
-  const currentSeason = show.seasons?.find((s) => s.isCurrent);
+  const currentSeason = show.seasons?.find((s) => s.id === show.currentSeasonId);
   return !!currentSeason && !isSeasonEnded(currentSeason, now);
 };
 

@@ -9,10 +9,10 @@ vi.mock("../InsightsRankingTable/InsightsRankingTable", () => ({ default: () => 
 vi.mock("../ContestantDetailPanel/ContestantDetailPanel", () => ({ default: () => <div>contestant-panel</div> }));
 vi.mock("../PredictionInsights/PredictionInsights", () => ({ default: () => <div>prediction-insights</div> }));
 
-const show: Show = { id: "s1", name: "Survivor", currSeason: 1 };
+const show: Show = { id: "s1", name: "Survivor" };
 const showTree = {
   ...show,
-  seasons: [{ id: "se1", showId: "s1", isCurrent: true, contestants: [], seasonNumber: 1 }],
+  seasons: [{ id: "se1", showId: "s1", contestants: [], seasonNumber: 1 }],
 };
 
 const emptyQuery = { data: undefined, isLoading: false, isError: false } as any;
@@ -73,20 +73,20 @@ describe("Insights", () => {
     expect(screen.queryByText("Season:")).not.toBeInTheDocument();
   });
 
-  it("defaults the season picker to the current season when the show has past seasons", () => {
+  it("defaults the season picker to the show's current season, even when a later one exists", () => {
     vi.spyOn(queries, "useShowTree").mockReturnValue({
       data: {
         ...show,
-        currSeason: 2,
+        currentSeasonId: "se1",
         seasons: [
-          { id: "se1", showId: "s1", isCurrent: false, contestants: [], seasonNumber: 1 },
-          { id: "se2", showId: "s1", isCurrent: true, contestants: [], seasonNumber: 2 },
+          { id: "se1", showId: "s1", contestants: [], seasonNumber: 1 },
+          { id: "se2", showId: "s1", contestants: [], seasonNumber: 2 },
         ],
       },
       isLoading: false,
     } as any);
     renderWithProviders(<Insights />, { route: "/insights/survivor", routePath: "/insights/:showSlug" });
-    expect(screen.getByRole("button", { name: "Season 2 (current)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Season 1 (current)" })).toBeInTheDocument();
   });
 
   it("hides the data-scope toggle when logged out", () => {

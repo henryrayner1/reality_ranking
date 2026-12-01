@@ -118,7 +118,9 @@ export interface Show {
   id: string;
   name: string;
   seasons?: Season[];
-  currSeason: number;
+  // The show's current season (see getCurrentSeason); null only when the
+  // show has no seasons.
+  currentSeasonId?: string | null;
   network?: string;
   rankingMode?: RankingMode;
   logoUrl?: string | null;
@@ -129,7 +131,6 @@ export interface Show {
 export interface Season {
   id: string;
   showId: string;
-  isCurrent: boolean;
   contestants: Contestant[];
   seasonNumber: number;
   episodes?: Episode[];

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import InsightsRankingTable from "./InsightsRankingTable";
 import type { Contestant, EliminationEntry, InsightsResponse, Season, Show } from "../../../utils/Constants";
 
-const show: Show = { id: "show1", name: "Survivor", currSeason: 1 };
+const show: Show = { id: "show1", name: "Survivor" };
 
 const makeContestant = (id: string, name: string, status: Contestant["status"] = "ACTIVE"): Contestant => ({
   id,
@@ -15,7 +15,6 @@ const makeContestant = (id: string, name: string, status: Contestant["status"] =
 const season: Season = {
   id: "se1",
   showId: "show1",
-  isCurrent: true,
   seasonNumber: 1,
   contestants: [
     makeContestant("c1", "Alice"),

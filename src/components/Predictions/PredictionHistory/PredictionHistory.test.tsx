@@ -7,7 +7,7 @@ const contestants: Contestant[] = [
   { id: "b", name: "Bob Jones", seasonId: "se1" },
   { id: "c", name: "Cara Lee", seasonId: "se1" },
 ];
-const season = { id: "se1", showId: "s1", isCurrent: true, seasonNumber: 1, contestants } as Season;
+const season = { id: "se1", showId: "s1", seasonNumber: 1, contestants } as Season;
 const elim = (contestantId: string, placement: number | null = null) => ({ id: contestantId, episodeId: "", contestantId, eliminationType: "ELIMINATED", placement });
 
 const episodes = [

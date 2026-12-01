@@ -55,7 +55,6 @@ describe("next and aired episodes", () => {
   const season = {
     id: "se1",
     showId: "s1",
-    isCurrent: true,
     seasonNumber: 1,
     contestants: [],
     episodes: [
@@ -151,7 +150,7 @@ describe("getFinaleStandings", () => {
 describe("getPredictionRanksFor", () => {
   it("ranks a contestant among those still in at each episode", () => {
     const season = {
-      id: "se1", showId: "s1", isCurrent: true, seasonNumber: 1,
+      id: "se1", showId: "s1", seasonNumber: 1,
       contestants: [
         { id: "a", name: "Ann", seasonId: "se1" },
         { id: "b", name: "Bea", seasonId: "se1" },
@@ -171,7 +170,7 @@ describe("getPredictionRanksFor", () => {
   });
   it("leaves out the finale, whose rank means predicted to win", () => {
     const season = {
-      id: "se1", showId: "s1", isCurrent: true, seasonNumber: 1,
+      id: "se1", showId: "s1", seasonNumber: 1,
       contestants: [{ id: "a", name: "Ann", seasonId: "se1" }, { id: "b", name: "Bea", seasonId: "se1" }],
       episodes: [{ id: "e1", episodeNumber: 1, seasonId: "se1", eliminations: [] }],
     } as unknown as Season;
@@ -184,7 +183,7 @@ describe("getPredictionRanksFor", () => {
 
 describe("getPredictedPlacementFor", () => {
   const season = {
-    id: "se1", showId: "s1", isCurrent: true, seasonNumber: 1,
+    id: "se1", showId: "s1", seasonNumber: 1,
     contestants: [
       { id: "a", name: "Ann", seasonId: "se1" },
       { id: "b", name: "Bea", seasonId: "se1" },

@@ -7,7 +7,6 @@ import type { Season } from "../../utils/Constants";
 const season: Season = {
   id: "s1",
   showId: "show1",
-  isCurrent: true,
   contestants: [],
   seasonNumber: 2,
 };
@@ -43,7 +42,7 @@ describe("ContestantIcon", () => {
   });
 
   it("falls back to a computed path from show/season/name when no photoUrl is set", () => {
-    renderIcon({ photoUrl: undefined, show: { id: "show1", name: "Drag Race", currSeason: 2 } });
+    renderIcon({ photoUrl: undefined, show: { id: "show1", name: "Drag Race" } });
     const img = screen.getByAltText("Jane Doe") as HTMLImageElement;
     expect(img.src).toContain("/uploads/drag-race/season_2/contestants/jane_doe.png");
   });

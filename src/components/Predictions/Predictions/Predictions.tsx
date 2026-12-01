@@ -10,7 +10,7 @@ import PredictionHistory from "../PredictionHistory/PredictionHistory";
 import { predictionsQueryKey, usePredictions, useShows, useShowTree } from "../../../hooks/queries";
 import { slugifyShowName } from "../../../utils/slug";
 import { getPredictionName, savePrediction } from "../../../utils/util";
-import { formatDuration, isSeasonEnded } from "../../../utils/episodeRankability";
+import { formatDuration, isSeasonEnded, getCurrentSeason } from "../../../utils/episodeRankability";
 import {
   getAiredEpisodes,
   getNextPredictableEpisode,
@@ -45,10 +45,7 @@ const Predictions = () => {
   const currShow = showTree.data;
   // Derived in render (current season, else the latest) so switching shows
   // never renders a frame with the previous show's season.
-  const currSeason =
-    currShow?.seasons.find((s) => s.seasonNumber === currShow.currSeason) ??
-    currShow?.seasons[currShow.seasons.length - 1] ??
-    null;
+  const currSeason = getCurrentSeason(currShow);
 
   const predictionsQuery = usePredictions(currSeason?.id, user?.id);
   const predictionsByEpisode = useMemo(
