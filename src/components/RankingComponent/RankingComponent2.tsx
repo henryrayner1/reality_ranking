@@ -1,4 +1,4 @@
-import { AccountTypes, type Contestant, type Episode, type Ranking, type RankType } from "../../utils/Constants";
+import { AccountTypes, ShowFormats, type Contestant, type Episode, type Ranking, type RankType } from "../../utils/Constants";
 import { useEffect, useRef, useState } from "react";
 import { useSelector } from "react-redux";
 import { buildPastRankingColumn, getEliminatedThrough, getEliminationOrder, submitRankings, updateRanking } from "../../utils/util";
@@ -92,10 +92,12 @@ const RankingComponent2 = () => {
 
   // The pre-season column (episodeNumber 0, so it sorts first) shows from the
   // season's startDate on; it locks once the first episode airs (see the
-  // preSeasonLocked check in the grid).
+  // preSeasonLocked check in the grid). The Traitors has no pre-season Winner
+  // column: nobody knows the teams yet (the server refuses one too).
+  const noPreSeasonWinner = currShow?.format === ShowFormats.TRAITORS && rankingType === "WINNER";
   const rankableEpisodes = [...(currSeason?.episodes ?? [])]
     .filter((episode) => episode.isPreSeason
-      ? isPreSeasonVisible(currSeason)
+      ? isPreSeasonVisible(currSeason) && !noPreSeasonWinner
       : isRankableNow(episode, currShow?.rankingMode ?? "EPISODE") || (finalePending && episode.id === finaleEpisodeId))
     .sort((a, b) => a.episodeNumber - b.episodeNumber);
 
@@ -546,7 +548,11 @@ const RankingComponent2 = () => {
         {rowCount === 0
           ? <p className="ranking-placeholder">No contestants have been added to this season yet.</p>
           : episodeCount === 0
-            ? <p className="ranking-placeholder">{currShow?.rankingMode === "DAILY" ? "Ranking opens once the season premieres." : "No episodes have been added to this season yet."}</p>
+            ? <p className="ranking-placeholder">{
+                noPreSeasonWinner && isPreSeasonVisible(currSeason)
+                  ? "Winner rankings open once the season starts and the Traitors are revealed."
+                  : currShow?.rankingMode === "DAILY" ? "Ranking opens once the season premieres." : "No episodes have been added to this season yet."
+              }</p>
             : rankingGrid}
       </div>
       <div className="active-episodes-container">

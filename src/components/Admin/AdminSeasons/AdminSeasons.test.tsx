@@ -221,6 +221,25 @@ describe("AdminSeasons", () => {
     expect(screen.getByText(/Pre-season ranking open — locks/)).toBeInTheDocument();
   });
 
+  it("sets how many Traitors to pick pre-season, on Traitors shows only", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(util, "setEpisodeEliminationCount").mockResolvedValue({} as any);
+    const withPre = makeSeason({
+      startDate: "2999-05-01T01:00:00.000Z",
+      episodes: [{ id: "pre", episodeNumber: 0, seasonId: "se1", isPreSeason: true, eliminationCount: 1 }],
+    });
+    vi.spyOn(queries, "useSeasons").mockReturnValue({ data: [withPre], isLoading: false } as any);
+    vi.spyOn(queries, "useShows").mockReturnValue({ data: [episodeShow], isLoading: false } as any);
+    const { unmount } = renderWithProviders(<AdminSeasons showId="s1" seasonId="se1" />);
+    expect(screen.queryByLabelText("Traitors to pick")).not.toBeInTheDocument();
+    unmount();
+
+    vi.spyOn(queries, "useShows").mockReturnValue({ data: [{ ...episodeShow, format: "TRAITORS" }], isLoading: false } as any);
+    renderWithProviders(<AdminSeasons showId="s1" seasonId="se1" />);
+    await user.selectOptions(screen.getByLabelText("Traitors to pick"), "3");
+    expect(util.setEpisodeEliminationCount).toHaveBeenCalledWith("pre", 3);
+  });
+
   it("shows an Ended badge once the end date has passed", () => {
     vi.spyOn(queries, "useShows").mockReturnValue({ data: [episodeShow], isLoading: false } as any);
     vi.spyOn(queries, "useSeasons").mockReturnValue({

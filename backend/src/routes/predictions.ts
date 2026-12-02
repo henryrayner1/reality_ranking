@@ -1,7 +1,8 @@
 import { PrismaClient } from "@prisma/client";
 import { Router } from "express";
 import { requireUser } from "../utils/auth.js";
-import { getRemainingContestantIds, isPredictionOpen } from "../utils/predictions.js";
+import { getRemainingContestantIds, isPredictionOpen, isTraitorPicksOpen } from "../utils/predictions.js";
+import { isPreSeasonOpen } from "../utils/episodeRankability.js";
 
 export default function predictionsRouter(prisma: PrismaClient) {
   const router = Router();
@@ -31,15 +32,30 @@ export default function predictionsRouter(prisma: PrismaClient) {
     const { seasonId } = req.params;
     const season = await prisma.season.findUnique({
       where: { id: seasonId },
-      select: { show: { select: { format: true } } },
+      select: {
+        startDate: true,
+        premiereDate: true,
+        episodes: { select: { airDate: true, isPreSeason: true } },
+        show: { select: { format: true } },
+      },
     });
     const isTraitors = season?.show.format === "TRAITORS";
+    // The Traitors' pre-season Traitor picks, once pre-season has closed.
+    const includePreSeason = isTraitors && !!season && !isPreSeasonOpen(season);
     const predictions = await prisma.prediction.findMany({
-      where: { episode: { seasonId, isPreSeason: false, airDate: { lte: new Date() } } },
+      where: {
+        episode: {
+          seasonId,
+          OR: [
+            { isPreSeason: false, airDate: { lte: new Date() } },
+            ...(includePreSeason ? [{ isPreSeason: true }] : []),
+          ],
+        },
+      },
       select: {
         contestantIds: true,
         team: true,
-        episode: { select: { id: true, episodeNumber: true, isFinale: true } },
+        episode: { select: { id: true, episodeNumber: true, isFinale: true, isPreSeason: true } },
       },
     });
 
@@ -47,6 +63,7 @@ export default function predictionsRouter(prisma: PrismaClient) {
       episodeId: string;
       episodeNumber: number;
       isFinale: boolean;
+      isPreSeason?: boolean;
       predictorCount: number;
       votes: Record<string, number>;
       // Finale only: contestantId -> how many predictions put them at each
@@ -60,6 +77,7 @@ export default function predictionsRouter(prisma: PrismaClient) {
       let entry = byEpisode.get(ep.id);
       if (!entry) {
         entry = { episodeId: ep.id, episodeNumber: ep.episodeNumber, isFinale: ep.isFinale, predictorCount: 0, votes: {} };
+        if (ep.isPreSeason) entry.isPreSeason = true;
         if (ep.isFinale && isTraitors) entry.teamVotes = { FAITHFUL: 0, TRAITOR: 0 };
         else if (ep.isFinale) entry.placementVotes = {};
         byEpisode.set(ep.id, entry);
@@ -120,16 +138,46 @@ export default function predictionsRouter(prisma: PrismaClient) {
         season: {
           select: {
             endDate: true,
+            startDate: true,
+            premiereDate: true,
             show: { select: { rankingMode: true, format: true } },
             contestants: { select: { id: true } },
             episodes: {
-              select: { episodeNumber: true, eliminations: { select: { contestantId: true } } },
+              select: { episodeNumber: true, airDate: true, isPreSeason: true, eliminations: { select: { contestantId: true } } },
             },
           },
         },
       },
     });
     if (!episode) return res.status(404).json({ error: "Episode not found" });
+
+    // The Traitors' pre-season: pick who the Traitors are, exactly as many as
+    // the pre-season row's eliminationCount, from the whole roster.
+    if (episode.isPreSeason) {
+      if (!isTraitorPicksOpen(episode, episode.season, episode.season.show)) {
+        return res.status(403).json({ error: "Pre-season Traitor picks are closed" });
+      }
+      if (team != null) {
+        return res.status(400).json({ error: "Pick contestants, not a team" });
+      }
+      const rosterIds = new Set(episode.season.contestants.map((c) => c.id));
+      if (!contestantIds.every((id: string) => rosterIds.has(id))) {
+        return res.status(400).json({ error: "Every pick must be a contestant in this season" });
+      }
+      if (contestantIds.length !== episode.eliminationCount) {
+        return res
+          .status(400)
+          .json({ error: `Pick exactly ${episode.eliminationCount} Traitor${episode.eliminationCount === 1 ? "" : "s"}` });
+      }
+      const userId = res.locals.userId as string;
+      const prediction = await prisma.prediction.upsert({
+        where: { userId_episodeId: { userId, episodeId } },
+        create: { userId, episodeId, contestantIds, team: null },
+        update: { contestantIds, team: null },
+        select: { id: true, episodeId: true, contestantIds: true, team: true, updatedAt: true },
+      });
+      return res.json(prediction);
+    }
     if (!isPredictionOpen(episode, episode.season, episode.season.show.rankingMode)) {
       return res.status(403).json({ error: "Predictions for this episode are closed" });
     }

@@ -11,10 +11,12 @@ import PredictionHistory from "../PredictionHistory/PredictionHistory";
 import { predictionsQueryKey, usePredictions, useShows, useShowTree } from "../../../hooks/queries";
 import { slugifyShowName } from "../../../utils/slug";
 import { getPredictionName, savePrediction } from "../../../utils/util";
-import { formatDuration, isSeasonEnded, getCurrentSeason } from "../../../utils/episodeRankability";
+import { formatDuration, getFirstAirMs, isSeasonEnded, getCurrentSeason } from "../../../utils/episodeRankability";
 import {
-  getAiredEpisodes,
+  getHistoryEpisodes,
   getNextPredictableEpisode,
+  getPreSeasonEpisode,
+  isTraitorPicksOpen,
   getRemainingContestantIds,
   getSeasonEliminations,
 } from "../../../utils/predictions";
@@ -79,6 +81,12 @@ const Predictions = () => {
       .sort((a, b) => getPredictionName(a, currShow).localeCompare(getPredictionName(b, currShow), undefined, { sensitivity: "base" }));
   }, [currSeason, currShow, nextEpisode]);
   const saved = nextEpisode ? predictionsByEpisode.get(nextEpisode.id) : undefined;
+  // The Traitors' pre-season "Who are the Traitors?" picks, while open. It's
+  // its own card above the next episode's: episode 1 is open at the same
+  // time, and one card would leave no way to predict it.
+  const preSeasonEpisode = currSeason ? getPreSeasonEpisode(currSeason) : null;
+  const traitorPicksOpen = !!currSeason && !!preSeasonEpisode && isTraitorPicksOpen(preSeasonEpisode, currSeason, currShow, now);
+  const preSeasonSaved = preSeasonEpisode ? predictionsByEpisode.get(preSeasonEpisode.id) : undefined;
 
   const topBar = (
     <div className="predictions-top-bar">
@@ -93,6 +101,41 @@ const Predictions = () => {
       {currShow && currSeason && <h2 className="predictions-season">Season {currSeason.seasonNumber}</h2>}
     </div>
   );
+
+  const renderTraitorPicks = () => {
+    if (!currSeason || !preSeasonEpisode) return null;
+    const heading = (
+      <div className="prediction-card-header">
+        <h2>Pre-season: who are the Traitors?</h2>
+        <span className="prediction-locks">Locks in {formatDuration(getFirstAirMs(currSeason) - now)}</span>
+      </div>
+    );
+    if (!user) return <>{heading}<p className="prediction-placeholder">Log in to make predictions.</p></>;
+    if (predictionsQuery.isError) {
+      return <>{heading}<p className="prediction-placeholder">Couldn't load your predictions. Try refreshing the page.</p></>;
+    }
+    const contestants = [...currSeason.contestants].sort((a, b) =>
+      getPredictionName(a, currShow).localeCompare(getPredictionName(b, currShow), undefined, { sensitivity: "base" })
+    );
+    return (
+      <>
+        {heading}
+        <EliminationPicker
+          key={`${preSeasonEpisode.id}:${preSeasonSaved?.updatedAt ?? "new"}`}
+          variant="traitors"
+          contestants={contestants}
+          count={preSeasonEpisode.eliminationCount ?? 1}
+          initialPicks={preSeasonSaved?.contestantIds ?? []}
+          season={currSeason}
+          show={currShow ?? undefined}
+          hasSaved={!!preSeasonSaved}
+          isSaving={save.isPending && save.variables?.episodeId === preSeasonEpisode.id}
+          error={save.isError && save.variables?.episodeId === preSeasonEpisode.id ? (save.error as Error).message : null}
+          onSubmit={(contestantIds) => save.mutate({ episodeId: preSeasonEpisode.id, contestantIds })}
+        />
+      </>
+    );
+  };
 
   const renderNext = () => {
     if (!currSeason) return <p className="prediction-placeholder">This show has no seasons yet.</p>;
@@ -122,8 +165,10 @@ const Predictions = () => {
       season: currSeason,
       show: currShow ?? undefined,
       hasSaved: !!saved,
-      isSaving: save.isPending,
-      error: save.isError ? (save.error as Error).message : null,
+      // The pre-season card shares the mutation, so only show its state here
+      // when it's this episode's save.
+      isSaving: save.isPending && save.variables?.episodeId === nextEpisode.id,
+      error: save.isError && save.variables?.episodeId === nextEpisode.id ? (save.error as Error).message : null,
       onSubmit: (contestantIds: string[]) => save.mutate({ episodeId: nextEpisode.id, contestantIds }),
     };
     // Keyed on the saved prediction so a successful save re-seeds the form.
@@ -183,12 +228,13 @@ const Predictions = () => {
   } else {
     body = (
       <>
+        {traitorPicksOpen && <section className="prediction-card">{renderTraitorPicks()}</section>}
         <section className="prediction-card">{renderNext()}</section>
         {currSeason && (
           <section className="prediction-card prediction-history-card">
             <h2 className="prediction-section-title">Past episodes</h2>
             <PredictionHistory
-              episodes={getAiredEpisodes(currSeason, now)}
+              episodes={getHistoryEpisodes(currSeason, currShow, now)}
               predictionsByEpisode={predictionsByEpisode}
               season={currSeason}
               show={currShow ?? undefined}

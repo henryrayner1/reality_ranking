@@ -1,6 +1,6 @@
 import ContestantChip from "../ContestantChip/ContestantChip";
 import { ShowFormats, type Contestant, type Episode, type Prediction, type Season, type Show, type Team } from "../../../utils/Constants";
-import { formatTeam, getEpisodeEliminations, getWinningTeam } from "../../../utils/predictions";
+import { formatTeam, getEpisodeEliminations, getOriginalTraitorIds, getWinningTeam } from "../../../utils/predictions";
 import { getPredictionName } from "../../../utils/util";
 import "./PredictionHistory.css";
 
@@ -46,9 +46,44 @@ const PredictionHistory = ({ episodes, predictionsByEpisode, season, show, logge
     return <p className="prediction-placeholder">No episodes have aired yet.</p>;
   }
 
+  // The Traitors' pre-season picks are judged against the original Traitors,
+  // once an admin has set the teams.
+  const originalTraitors = getOriginalTraitorIds(season);
+  const renderPreSeason = (ep: Episode) => {
+    const prediction = predictionsByEpisode.get(ep.id);
+    const traitorIds = originalTraitors ? season.contestants.filter((c) => originalTraitors.has(c.id)) : [];
+    return (
+      <li key={ep.id} className="history-row">
+        <div className="history-heading">Pre-season</div>
+        {loggedIn && (
+          <div className="history-section">
+            <span className="history-label">Your Traitor picks</span>
+            <div className="history-people">
+              {prediction
+                ? prediction.contestantIds.map((id) => {
+                    const c = byId.get(id);
+                    return c ? <Person key={id} contestant={c} season={season} show={show} mark={originalTraitors ? (originalTraitors.has(id) ? "correct" : "wrong") : undefined} /> : null;
+                  })
+                : <span className="history-empty">{predictionsError ? "Couldn't load" : "No prediction"}</span>}
+            </div>
+          </div>
+        )}
+        <div className="history-section">
+          <span className="history-label">Traitors</span>
+          <div className="history-people">
+            {originalTraitors
+              ? traitorIds.map((c) => <Person key={c.id} contestant={c} season={season} show={show} />)
+              : <span className="history-empty">Not revealed yet</span>}
+          </div>
+        </div>
+      </li>
+    );
+  };
+
   return (
     <ul className="prediction-history">
       {episodes.map((ep) => {
+        if (ep.isPreSeason) return renderPreSeason(ep);
         const actual = getEpisodeEliminations(ep);
         const actualIds = new Set(actual.map((a) => a.contestantId));
         const placementOf = new Map(actual.filter((a) => a.placement).map((a) => [a.contestantId, a.placement as number]));

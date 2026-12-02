@@ -120,4 +120,16 @@ describe("EliminationPicker", () => {
     renderPicker({ error: "Predictions for this episode are closed" });
     expect(screen.getByRole("alert")).toHaveTextContent("Predictions for this episode are closed");
   });
+
+  it("words The Traitors' pre-season picks as Traitor picks", () => {
+    const { unmount } = render(
+      <EliminationPicker contestants={contestants} count={2} initialPicks={[]} season={season} hasSaved={false} isSaving={false} onSubmit={vi.fn()} variant="traitors" />
+    );
+    expect(screen.getByText(/Who are the Traitors\? Pick the 2 contestants you think they are\./)).toBeInTheDocument();
+    unmount();
+    render(
+      <EliminationPicker contestants={contestants} count={2} initialPicks={["a", "c"]} season={season} hasSaved isSaving={false} onSubmit={vi.fn()} variant="traitors" />
+    );
+    expect(screen.getByText(/You have predicted/)).toHaveTextContent("You have predicted Alice and Cara are the Traitors.");
+  });
 });

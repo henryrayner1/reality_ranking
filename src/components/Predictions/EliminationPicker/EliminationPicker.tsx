@@ -16,6 +16,9 @@ interface EliminationPickerProps {
   isSaving: boolean;
   error?: string | null;
   onSubmit: (contestantIds: string[]) => void;
+  // "traitors": The Traitors' pre-season picks (who the Traitors are) rather
+  // than who goes home. Only the wording changes.
+  variant?: "elimination" | "traitors";
 }
 
 // Click contestants to pick who goes home. With a single pick, clicking
@@ -23,7 +26,8 @@ interface EliminationPickerProps {
 // limit are ignored until one is deselected. Once a prediction is saved it
 // shows as a summary, and "Update Prediction" reopens the picker. The page
 // remounts this component after a save, so it drops back to the summary.
-const EliminationPicker = ({ contestants, count, initialPicks, season, show, hasSaved, isSaving, error, onSubmit }: EliminationPickerProps) => {
+const EliminationPicker = ({ contestants, count, initialPicks, season, show, hasSaved, isSaving, error, onSubmit, variant = "elimination" }: EliminationPickerProps) => {
+  const traitors = variant === "traitors";
   // A saved pick can belong to someone who has since left: the page moves on
   // to the next episode as soon as one airs, but the nightly sync only logs
   // its elimination later, so that contestant is still pickable for a while.
@@ -60,7 +64,8 @@ const EliminationPicker = ({ contestants, count, initialPicks, season, show, has
             ))}
           </div>
           <p className="prediction-summary-text">
-            You have predicted <strong>{formatNameList(picked.map((c) => getPredictionName(c, show)))}</strong> will go home this episode.
+            You have predicted <strong>{formatNameList(picked.map((c) => getPredictionName(c, show)))}</strong>{" "}
+            {traitors ? (picked.length === 1 ? "is a Traitor." : "are the Traitors.") : "will go home this episode."}
           </p>
         </div>
         {departed.length > 0 && (
@@ -79,7 +84,9 @@ const EliminationPicker = ({ contestants, count, initialPicks, season, show, has
   return (
     <div className="prediction-picker">
       <p className="prediction-instructions">
-        {count === 1 ? "Who's going home? Pick one contestant." : `${count} contestants are going home. Pick ${count}.`}
+        {traitors
+          ? count === 1 ? "Who's the Traitor? Pick one contestant." : `Who are the Traitors? Pick the ${count} contestants you think they are.`
+          : count === 1 ? "Who's going home? Pick one contestant." : `${count} contestants are going home. Pick ${count}.`}
         {count > 1 && <span className="prediction-pick-count"> ({picks.length}/{count})</span>}
       </p>
       <div className="prediction-grid" role="group" aria-label="Contestants">
