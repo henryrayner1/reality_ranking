@@ -58,24 +58,3 @@
     flex-wrap: wrap;
   }
 }
-
-/* The Traitors' finale: Faithfuls vs Traitors share of predictions, one bar
-   in the two team colours (on :root in index.css). */
-.team-share-labels {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-bottom: 0.3rem;
-  font-size: 0.8rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.team-share-track {
-  height: 8px;
-}
-
-.team-share-label.team-share-faithful { color: var(--team-faithful); }
-.team-share-label.team-share-traitor { color: var(--team-traitor); }
-.finale-bar-segment.team-share-faithful { background: var(--team-faithful); }
-.finale-bar-segment.team-share-traitor { background: var(--team-traitor); }

@@ -1,7 +1,7 @@
-import { AccountTypes, ShowFormats, type Contestant, type Episode, type Ranking, type RankType } from "../../utils/Constants";
+import { AccountTypes, ShowFormats, type Contestant, type Episode, type Ranking, type RankType, type Team } from "../../utils/Constants";
 import { useEffect, useRef, useState } from "react";
 import { useSelector } from "react-redux";
-import { buildPastRankingColumn, getEliminatedThrough, getEliminationOrder, submitRankings, updateRanking } from "../../utils/util";
+import { buildPastRankingColumn, getEliminatedThrough, getEliminationOrder, getWinnerTeamGroups, stackWinnerGroups, submitRankings, updateRanking } from "../../utils/util";
 import * as AdminUI from "../../utils/AdminComponents";
 import EpisodeComponent from "../Episode/Episode";
 import ContestantIcon from "../ContestantIcon/ContestantIcon";
@@ -29,6 +29,16 @@ const emptyActiveOrdersByType = (): Record<RankType, Record<string, string[]>> =
   WINNER: {},
 });
 
+const TEAMS: Team[] = ["FAITHFUL", "TRAITOR"];
+
+// The Traitors' Winner column, top group first: the picked winner, or the
+// Faithfuls until a team is picked.
+const orderTeamGroups = (groups: Record<Team, string[]>, winningTeam: Team | null | undefined) => {
+  const top: Team = winningTeam ?? "FAITHFUL";
+  const other: Team = top === "FAITHFUL" ? "TRAITOR" : "FAITHFUL";
+  return [{ team: top, ids: groups[top] }, { team: other, ids: groups[other] }];
+};
+
 const RankingComponent2 = () => {
   // Kept separate per RankType (rather than one shared Set/order map) so
   // switching the Favorite/Winner tab no longer discards which episodes are
@@ -47,7 +57,10 @@ const RankingComponent2 = () => {
   const [selectedContestantId, setSelectedContestantId] = useState<string | null>(null);
   // Admin-only: the submitted ranking currently being re-ordered in place
   // (its column renders as a draggable EpisodeComponent), with its draft order.
-  const [editingRanking, setEditingRanking] = useState<{ id: string; episodeNumber: number; order: string[] } | null>(null);
+  const [editingRanking, setEditingRanking] = useState<{ id: string; episodeNumber: number; order: string[]; winningTeam: Team | null } | null>(null);
+  // The Traitors: the team picked to win in each active Winner column, by
+  // episode id. Only set for columns split into two teams.
+  const [winningTeamByEpisode, setWinningTeamByEpisode] = useState<Record<string, Team>>({});
 
   // Scrolled to the far right on load/whenever the episode columns change,
   // so an overflowing grid (see .ranking-grid's overflow-x:auto, RankingComponent.css)
@@ -151,6 +164,7 @@ const RankingComponent2 = () => {
   useEffect(() => {
     setActiveEpisodesByType(emptyActiveEpisodesByType());
     setActiveOrdersByType(emptyActiveOrdersByType());
+    setWinningTeamByEpisode({});
     setEditingRanking(null);
   }, [currShow?.id]);
 
@@ -183,6 +197,16 @@ const RankingComponent2 = () => {
     grid.scrollLeft = grid.scrollWidth;
   }, [loadingFlag, currSeason?.id, rankableEpisodes.length, currSeason?.contestants?.length]);
 
+  // The Traitors' Winner ranking: each team is ranked as its own group and
+  // the picked winner's group is stacked on top. Null for a column that
+  // isn't split (other shows, Favorite, pre-season, or only one team still
+  // has players, e.g. before any Traitor is marked in Admin).
+  const isTraitorsShow = currShow?.format === ShowFormats.TRAITORS;
+  const getTeamGroups = (type: RankType, ids: string[], episode: Pick<Episode, "episodeNumber" | "isPreSeason">) =>
+    isTraitorsShow && type === "WINNER" && !episode.isPreSeason && currSeason
+      ? getWinnerTeamGroups(ids, episode.episodeNumber, currSeason)
+      : null;
+
   if (loadingFlag) {
     return (
       <div className="rankings-page">
@@ -205,23 +229,50 @@ const RankingComponent2 = () => {
       const { [episodeId]: _removed, ...rest } = prev[rankingType];
       return { ...prev, [rankingType]: rest };
     });
+    if (rankingType === "WINNER") {
+      setWinningTeamByEpisode((prev) => {
+        const rest = { ...prev };
+        delete rest[episodeId];
+        return rest;
+      });
+    }
   };
+
+  // The active Winner columns that are split into teams, with their episode
+  // and current (unstacked) order.
+  const splitWinnerColumns = () =>
+    Array.from(activeEpisodesByType.WINNER).flatMap((episodeId) => {
+      const episode = rankableEpisodes.find((e) => e.id === episodeId);
+      const order = activeOrdersByType.WINNER[episodeId];
+      const groups = episode && order ? getTeamGroups("WINNER", order, episode) : null;
+      return episode && groups ? [{ episode, groups }] : [];
+    });
+  const missingTeamPicks = splitWinnerColumns().filter(({ episode }) => !winningTeamByEpisode[episode.id]);
 
   const handleSubmit = async () => {
     // Submits active episodes for both Favorite and Winner, not just the
     // currently viewed rankingType — the submit action isn't scoped to the
     // tab in view.
     const rankingsList = (Object.keys(activeEpisodesByType) as RankType[]).flatMap((type) =>
-      Array.from(activeEpisodesByType[type]).map((episodeId) => ({
-        userId: user.id,
-        episodeId,
-        rankings: activeOrdersByType[type][episodeId] ?? [],
-        type,
-      }))
+      Array.from(activeEpisodesByType[type]).map((episodeId) => {
+        const order = activeOrdersByType[type][episodeId] ?? [];
+        const episode = rankableEpisodes.find((e) => e.id === episodeId);
+        const groups = episode ? getTeamGroups(type, order, episode) : null;
+        const winningTeam = groups ? winningTeamByEpisode[episodeId] : undefined;
+        return {
+          userId: user.id,
+          episodeId,
+          // A split Traitors Winner column saves the winning team first.
+          rankings: groups && winningTeam ? stackWinnerGroups(groups, winningTeam) : order,
+          type,
+          ...(winningTeam ? { winningTeam } : {}),
+        };
+      })
     );
     await submitRankingsMutation.mutateAsync(rankingsList);
     setActiveEpisodesByType(emptyActiveEpisodesByType());
     setActiveOrdersByType(emptyActiveOrdersByType());
+    setWinningTeamByEpisode({});
   };
 
   const checkPastRankings = (episodeId) => {
@@ -233,6 +284,8 @@ const RankingComponent2 = () => {
     // An episode activated before the season's end can't be submitted once
     // it has passed.
     if (seasonEnded) return true;
+    // Every split Traitors Winner column needs a winning team.
+    if (missingTeamPicks.length > 0) return true;
     // handleSubmit submits active episodes across both RankTypes, so the
     // button must stay enabled if either type has pending active episodes —
     // not just whichever tab is currently in view.
@@ -284,6 +337,14 @@ const RankingComponent2 = () => {
       const seedOrder = getLastRankingNames(episode.episodeNumber).filter((id) => !elimIds.includes(id));
       return { ...prev, [rankingType]: { ...prev[rankingType], [episode.id]: seedOrder } };
     });
+    // The Traitors: start from the team picked in the last Winner ranking.
+    if (rankingType === "WINNER" && isTraitorsShow) {
+      const lastTeam = [...winnerRankings]
+        .filter((r) => (r.episode?.episodeNumber ?? Infinity) < episode.episodeNumber && r.winningTeam)
+        .sort((a, b) => (a.episode?.episodeNumber ?? 0) - (b.episode?.episodeNumber ?? 0))
+        .pop()?.winningTeam;
+      if (lastTeam) setWinningTeamByEpisode((prev) => (prev[episode.id] ? prev : { ...prev, [episode.id]: lastTeam }));
+    }
   };
 
   const reorderActiveEpisode = (episodeId: string, newOrder: string[]) => {
@@ -331,18 +392,20 @@ const RankingComponent2 = () => {
       .filter((entry) => entry.contestantId && entry.eliminated)
       .map((entry) => entry.contestantId as string);
     if (editingRanking?.id === ranking.id) {
+      const editGroups = getTeamGroups(rankingType, editingRanking.order, episode);
       return [
         <EpisodeComponent
           key={`${ranking.id}-editing`}
           currEpisode={episode}
           isActive
-          activeContestants={editingRanking.order}
+          activeContestants={editGroups ? stackWinnerGroups(editGroups, editingRanking.winningTeam ?? "FAITHFUL") : editingRanking.order}
           eliminatedContestants={lockedIds}
           onReorder={(order) => setEditingRanking({ ...editingRanking, order })}
           onActivate={() => {}}
           contestants={currSeason?.contestants ?? []}
           season={currSeason}
           show={currShow}
+          teamGroups={editGroups ? orderTeamGroups(editGroups, editingRanking.winningTeam) : undefined}
         />,
         ...Array.from({ length: Math.max(0, columnEntries.length - editingRanking.order.length - lockedIds.length) }, (_, index) => (
           <div key={`${ranking.id}-editing-blank-${index}`} className="cell" />
@@ -366,7 +429,7 @@ const RankingComponent2 = () => {
           aria-label={`Edit ${rankingType === "FAVORITE" ? "Favorite" : "Winner"} ranking for ${currShow?.rankingMode === "DAILY" ? "day" : "episode"} ${heading}`}
           onClick={() => {
             updateRankingMutation.reset();
-            setEditingRanking({ id: ranking.id, episodeNumber, order: rankedIds });
+            setEditingRanking({ id: ranking.id, episodeNumber, order: rankedIds, winningTeam: ranking.winningTeam ?? null });
           }}
         >{heading}</button>
       ) : (
@@ -447,6 +510,52 @@ const RankingComponent2 = () => {
     ];
   };
 
+  // The Traitors: a "who wins?" choice for one split Winner column.
+  const teamChoice = (label: string, value: Team | null | undefined, onChange: (team: Team) => void) => (
+    <div className="team-choice" role="group" aria-label={label}>
+      {TEAMS.map((team) => (
+        <button
+          key={team}
+          type="button"
+          aria-pressed={value === team}
+          className={`team-choice-option team-choice-${team.toLowerCase()}${value === team ? " team-choice-selected" : ""}`}
+          onClick={() => onChange(team)}
+        >{team === "FAITHFUL" ? "Faithfuls win" : "Traitors win"}</button>
+      ))}
+    </div>
+  );
+
+  const columnLabel = (episode: Pick<Episode, "episodeNumber">) =>
+    `${currShow?.rankingMode === "DAILY" ? "Day" : "Episode"} ${episode.episodeNumber}`;
+
+  // Above the grid: one choice per active split Winner column (on the Winner
+  // tab), or a reminder on the Favorite tab while any is missing, since
+  // Submit covers both tabs.
+  const teamBar = (() => {
+    const columns = splitWinnerColumns();
+    if (columns.length === 0 || editingRanking) return null;
+    if (rankingType !== "WINNER") {
+      return missingTeamPicks.length > 0 ? (
+        <p className="ranking-team-note">
+          Pick a winning team for your Winner ranking of {missingTeamPicks.map(({ episode }) => columnLabel(episode)).join(", ")} before submitting.
+        </p>
+      ) : null;
+    }
+    return (
+      <div className="ranking-team-bar">
+        {columns.map(({ episode }) => (
+          <div key={episode.id} className="ranking-team-row">
+            <span className="ranking-team-label">{columnLabel(episode)}: who wins?</span>
+            {teamChoice(`Winning team for ${columnLabel(episode)}`, winningTeamByEpisode[episode.id], (team) =>
+              setWinningTeamByEpisode((prev) => ({ ...prev, [episode.id]: team }))
+            )}
+          </div>
+        ))}
+        <span className="ranking-team-hint">Rank each team on its own. The winning team goes on top.</span>
+      </div>
+    );
+  })();
+
   const rankTypeTabs = <div className="rank-tabs">
     <div
       className={`rank-tab${rankingType == "FAVORITE" ? ' rank-tab-active' : ""}`}
@@ -505,11 +614,15 @@ const RankingComponent2 = () => {
         if (episode.isBackfilled || isMissedDailyDay || preSeasonLocked || skippedPast || seasonEnded) return lockedEpisodeElements(episode);
         const isActive = activeEpisodes.has(episode.id);
         const eliminatedIds = getEpisodeEliminatedIds(episode);
+        const order = activeOrdersByType[rankingType][episode.id] ?? getLastRankingNames(episode.episodeNumber).filter((id) => !eliminatedIds.includes(id));
+        const groups = getTeamGroups(rankingType, order, episode);
+        const pickedTeam = winningTeamByEpisode[episode.id];
         return <EpisodeComponent
               currEpisode={episode}
               key={`episode-${episode.episodeNumber}`}
               isActive={isActive}
-              activeContestants={activeOrdersByType[rankingType][episode.id] ?? getLastRankingNames(episode.episodeNumber).filter((id) => !eliminatedIds.includes(id))}
+              activeContestants={groups ? stackWinnerGroups(groups, pickedTeam ?? "FAITHFUL") : order}
+              teamGroups={groups ? orderTeamGroups(groups, pickedTeam) : undefined}
               eliminatedContestants={eliminatedIds}
               onReorder={(newOrder) => reorderActiveEpisode(episode.id, newOrder)}
               onActivate={() => activateEpisode(episode)}
@@ -520,12 +633,20 @@ const RankingComponent2 = () => {
     </div>
   </div>
 
+  // The team groups of the ranking being edited, if it's a split Traitors
+  // Winner column.
+  const editGroupsFor = (editing: { episodeNumber: number; order: string[] }) => {
+    const episode = rankableEpisodes.find((e) => e.episodeNumber === editing.episodeNumber);
+    return episode ? getTeamGroups(rankingType, editing.order, episode) : null;
+  };
+
   const rowCount = currSeason?.contestants?.length ?? 0;
   const episodeCount = rankableEpisodes.length;
 
   const rankingContainer = <div className="ranking-container">
       <div className="ranking-panel">
         {rankTypeTabs}
+        {teamBar}
         {editingRanking && (
           <div className="ranking-edit-bar" role="status">
             <span>
@@ -534,13 +655,20 @@ const RankingComponent2 = () => {
                 ? "pre-season"
                 : `${currShow?.rankingMode === "DAILY" ? "Day" : "Episode"} ${editingRanking.episodeNumber}`}
             </span>
+            {editGroupsFor(editingRanking) &&
+              teamChoice("Winning team", editingRanking.winningTeam, (team) => setEditingRanking({ ...editingRanking, winningTeam: team }))}
             {updateRankingMutation.isError && <span className="ranking-edit-error">Couldn't save. Try again.</span>}
             <div className="ranking-edit-actions">
               <AdminUI.SecondaryButton onClick={() => setEditingRanking(null)} disabled={updateRankingMutation.isPending}>Cancel</AdminUI.SecondaryButton>
               <AdminUI.PrimaryButton
                 size="sm"
-                disabled={updateRankingMutation.isPending}
-                onClick={() => updateRankingMutation.mutate({ id: editingRanking.id, contestantIds: editingRanking.order })}
+                disabled={updateRankingMutation.isPending || (!!editGroupsFor(editingRanking) && !editingRanking.winningTeam)}
+                onClick={() => {
+                  const groups = editGroupsFor(editingRanking);
+                  updateRankingMutation.mutate(groups && editingRanking.winningTeam
+                    ? { id: editingRanking.id, contestantIds: stackWinnerGroups(groups, editingRanking.winningTeam), winningTeam: editingRanking.winningTeam }
+                    : { id: editingRanking.id, contestantIds: editingRanking.order });
+                }}
               >{updateRankingMutation.isPending ? "Saving..." : "Save"}</AdminUI.PrimaryButton>
             </div>
           </div>

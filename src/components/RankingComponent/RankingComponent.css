@@ -512,3 +512,80 @@
   gap: 0.4rem;
   margin-left: auto;
 }
+
+/* The Traitors' Winner ranking: each team is its own group in an active
+   column, marked by a stripe in the team's colour down the cell's left edge
+   (drawn over the photo, so the cell keeps its size). */
+.cell.team-group {
+  position: relative;
+}
+
+.cell.team-group::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.cell.team-group-faithful::before { background-color: var(--team-faithful); }
+.cell.team-group-traitor::before { background-color: var(--team-traitor); }
+
+/* "Who wins?" above the grid, one row per active split Winner column. */
+.ranking-team-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  background-color: var(--rk-card-raised);
+  font-size: 0.8rem;
+}
+
+.ranking-team-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+}
+
+.ranking-team-label {
+  font-weight: 600;
+  color: var(--rk-subtle);
+}
+
+.ranking-team-hint {
+  color: var(--rk-muted);
+  font-size: 0.75rem;
+}
+
+.ranking-team-note {
+  margin: 0.75rem 0 0;
+  font-size: 0.8rem;
+  color: var(--rk-muted);
+}
+
+.team-choice {
+  display: inline-flex;
+  gap: 0.3rem;
+}
+
+.team-choice-option {
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  border: 1.5px solid currentColor;
+  background: transparent;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.team-choice-faithful { color: var(--team-faithful); }
+.team-choice-traitor { color: var(--team-traitor); }
+
+.team-choice-selected.team-choice-faithful { background-color: var(--team-faithful); color: #fff; border-color: var(--team-faithful); }
+.team-choice-selected.team-choice-traitor { background-color: var(--team-traitor); color: #fff; border-color: var(--team-traitor); }

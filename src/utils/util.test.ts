@@ -1,4 +1,4 @@
-import { buildOwnInsights, buildPastRankingColumn, checkUserLoggedIn, createUser, getUserRankings, SESSION_EXPIRED_EVENT, formatPlacement, getEliminatedInEpisode, getEliminations, getFirstName, getIconLabel, getPredictionName, getRankedPositions, getTeamAsOf, normalizeRankedIds, uploadContestantPhoto } from "./util";
+import { buildOwnInsights, buildPastRankingColumn, checkUserLoggedIn, createUser, getUserRankings, SESSION_EXPIRED_EVENT, formatPlacement, getEliminatedInEpisode, getEliminations, getFirstName, getIconLabel, getPredictionName, getRankedPositions, getTeamAsOf, getWinnerTeamGroups, normalizeRankedIds, stackWinnerGroups, uploadContestantPhoto } from "./util";
 import { backendUrl } from "./apiBase";
 import type { Elimination, Ranking } from "./Constants";
 
@@ -272,5 +272,32 @@ describe("getTeamAsOf", () => {
 
   it("treats an unknown recruitment episode as a Traitor throughout", () => {
     expect(getTeamAsOf({ team: "TRAITOR", recruitedEpisodeId: "gone" }, 1, season)).toBe("TRAITOR");
+  });
+});
+
+describe("The Traitors' Winner team groups", () => {
+  const season = {
+    episodes: [{ id: "e3", episodeNumber: 3, seasonId: "s" }],
+    contestants: [
+      { id: "f", name: "F", seasonId: "s", team: "FAITHFUL" },
+      { id: "t", name: "T", seasonId: "s", team: "TRAITOR" },
+      { id: "r", name: "R", seasonId: "s", team: "TRAITOR", recruitedEpisodeId: "e3" },
+      { id: "u", name: "U", seasonId: "s" },
+    ],
+  } as any;
+
+  it("splits by team as of the episode, counting no team as Faithful", () => {
+    expect(getWinnerTeamGroups(["u", "r", "t", "f"], 2, season)).toEqual({ FAITHFUL: ["u", "r", "f"], TRAITOR: ["t"] });
+    expect(getWinnerTeamGroups(["u", "r", "t", "f"], 3, season)).toEqual({ FAITHFUL: ["u", "f"], TRAITOR: ["r", "t"] });
+  });
+
+  it("is null when only one team is among them", () => {
+    expect(getWinnerTeamGroups(["u", "f"], 2, season)).toBeNull();
+  });
+
+  it("stacks the winning team first", () => {
+    const groups = { FAITHFUL: ["f", "u"], TRAITOR: ["t"] };
+    expect(stackWinnerGroups(groups, "TRAITOR")).toEqual(["t", "f", "u"]);
+    expect(stackWinnerGroups(groups, "FAITHFUL")).toEqual(["f", "u", "t"]);
   });
 });

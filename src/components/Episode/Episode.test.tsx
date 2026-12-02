@@ -75,4 +75,21 @@ describe("EpisodeComponent", () => {
     render(<EpisodeComponent {...baseProps} isActive={false} activeContestants={[]} />);
     expect(screen.getByText("3")).toBeInTheDocument();
   });
+
+  it("renders The Traitors' team groups in order, each cell marked with its team", () => {
+    const { container } = render(
+      <EpisodeComponent
+        {...baseProps}
+        isActive
+        activeContestants={["c2", "c1"]}
+        teamGroups={[{ team: "TRAITOR", ids: ["c2"] }, { team: "FAITHFUL", ids: ["c1"] }]}
+      />
+    );
+    const cells = [...container.querySelectorAll(".cell.active-episode")];
+    expect(cells).toHaveLength(2);
+    expect(cells[0]).toHaveClass("team-group-traitor");
+    expect(cells[1]).toHaveClass("team-group-faithful");
+    // One heading for the column, not one per group.
+    expect(screen.getAllByText("3")).toHaveLength(1);
+  });
 });

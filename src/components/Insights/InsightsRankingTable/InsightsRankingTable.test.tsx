@@ -194,4 +194,28 @@ describe("InsightsRankingTable", () => {
     await user.click(screen.getByText("Winner"));
     expect(setRankingType).toHaveBeenCalledWith("WINNER");
   });
+
+  it("adds the predicted winning team per episode under a Traitors show's Winner table", () => {
+    const winner: InsightsResponse = {
+      seasonId: "se1",
+      type: "WINNER",
+      episodes: [
+        { episodeId: "e1", episodeNumber: 1, contestantAverages: [{ contestantId: "c1", averagePosition: 1 }], teamVotes: { FAITHFUL: 3, TRAITOR: 1 } },
+      ],
+      overall: [{ contestantId: "c1", overallAveragePosition: 1 }],
+    };
+    const traitors = { ...show, format: "TRAITORS" as const };
+    const { unmount } = render(
+      <InsightsRankingTable {...baseProps} currShow={traitors} rankingType="WINNER" currSeason={season} favoriteInsights={emptyInsights} winnerInsights={winner} />
+    );
+    expect(screen.getByText("Predicted winning team, by episode")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Faithfuls 75%, Traitors 25%" })).toBeInTheDocument();
+    unmount();
+
+    // Not on other shows.
+    render(
+      <InsightsRankingTable {...baseProps} rankingType="WINNER" currSeason={season} favoriteInsights={emptyInsights} winnerInsights={winner} />
+    );
+    expect(screen.queryByText("Predicted winning team, by episode")).not.toBeInTheDocument();
+  });
 });

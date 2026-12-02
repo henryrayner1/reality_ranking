@@ -2,6 +2,7 @@ import { useState } from "react";
 import ContestantChip from "../../Predictions/ContestantChip/ContestantChip";
 import PredictionVoteBars from "../PredictionVoteBars/PredictionVoteBars";
 import FinalePlacementBars from "../FinalePlacementBars/FinalePlacementBars";
+import TeamShareBar from "../TeamShareBar/TeamShareBar";
 import PageLoading from "../../PageLoading/PageLoading";
 import * as AdminUI from "../../../utils/AdminComponents";
 import { ShowFormats, type Contestant, type Episode, type PredictionInsightsEpisode, type Season, type Show, type Team } from "../../../utils/Constants";
@@ -33,29 +34,6 @@ interface PredictionInsightsProps {
 
 const TOP_COUNT = 3;
 const TEAMS: Team[] = ["FAITHFUL", "TRAITOR"];
-
-// The Traitors' finale: one bar split between the two teams' shares.
-const TeamShareBar = ({ shares }: { shares: Record<Team, number> }) => {
-  const summary = TEAMS.map((t) => `${formatTeam(t)} ${formatPercent(shares[t])}`).join(", ");
-  return (
-    <div className="finale-bars-wrap">
-      <div className="team-share-labels">
-        {TEAMS.map((t) => (
-          <span key={t} className={`team-share-label team-share-${t.toLowerCase()}`}>
-            {formatTeam(t)} {formatPercent(shares[t])}
-          </span>
-        ))}
-      </div>
-      <div className="finale-bar-track team-share-track" role="img" aria-label={summary} title={summary}>
-        {TEAMS.map((t) =>
-          shares[t] > 0 ? (
-            <div key={t} className={`finale-bar-segment team-share-${t.toLowerCase()}`} style={{ width: `${Math.min(100, shares[t] * 100)}%` }} />
-          ) : null
-        )}
-      </div>
-    </div>
-  );
-};
 
 // Insights' Predictions view: the Predictions page's Past episodes layout,
 // with everyone's aggregate picks in place of the user's own. Only aired

@@ -2,6 +2,7 @@ import { PrismaClient, type RankType } from "@prisma/client";
 import { Router } from "express";
 import { requireAdmin, requireUser } from "../utils/auth.js";
 import { isPreSeasonOpen, isRankableNow, isSeasonEnded } from "../utils/episodeRankability.js";
+import { checkWinningTeam } from "../utils/traitorsWinner.js";
 
 // A stored ranking's order with its episode's eliminations applied, so old and
 // new submissions average the same way. FAVORITE: anyone who went home that
@@ -34,6 +35,29 @@ const isTraitorsPreSeasonWinner = (
   episode: { isPreSeason: boolean; season: { show: { format: string } } },
   type: string
 ) => episode.isPreSeason && type === "WINNER" && episode.season.show.format === "TRAITORS";
+
+// The season fields checkWinningTeam needs, for every ranking route's select.
+const winnerTeamSeasonSelect = {
+  contestants: { select: { id: true, team: true, recruitedEpisodeId: true } },
+  episodes: { select: { id: true, episodeNumber: true, airDate: true, isPreSeason: true, eliminations: { select: { contestantId: true } } } },
+} as const;
+
+// The winningTeam to store for one submitted ranking, or an error. Only a
+// Traitors show's (non-pre-season) Winner ranking takes one.
+const resolveWinningTeam = (
+  row: { type: string; contestantIds: string[]; winningTeam?: unknown },
+  episode: {
+    isPreSeason: boolean;
+    episodeNumber: number;
+    season: Parameters<typeof checkWinningTeam>[3] & { show: { format: string } };
+  }
+) => {
+  const takesTeam = row.type === "WINNER" && !episode.isPreSeason && episode.season.show.format === "TRAITORS";
+  if (!takesTeam) {
+    return row.winningTeam == null ? { winningTeam: null } : { error: "Only a Traitors show's Winner ranking picks a winning team" };
+  }
+  return checkWinningTeam(row.contestantIds, row.winningTeam, episode.episodeNumber, episode.season);
+};
 
 export default function rankingsRouter(prisma: PrismaClient) {
   const router = Router();
@@ -85,6 +109,7 @@ export default function rankingsRouter(prisma: PrismaClient) {
       select: {
         contestantIds: true,
         episodeId: true,
+        winningTeam: true,
         episode: { select: { episodeNumber: true } },
       },
     });
@@ -116,16 +141,21 @@ export default function rankingsRouter(prisma: PrismaClient) {
 
     const episodeBuckets = new Map<
       string,
-      { episodeNumber: number; sums: Map<string, number>; counts: Map<string, number> }
+      { episodeNumber: number; sums: Map<string, number>; counts: Map<string, number>; teamVotes: { FAITHFUL: number; TRAITOR: number } | null }
     >();
 
     for (const r of rankings) {
       const episodeId = r.episodeId;
       const episodeNumber = r.episode.episodeNumber;
       if (!episodeBuckets.has(episodeId)) {
-        episodeBuckets.set(episodeId, { episodeNumber, sums: new Map(), counts: new Map() });
+        episodeBuckets.set(episodeId, { episodeNumber, sums: new Map(), counts: new Map(), teamVotes: null });
       }
       const bucket = episodeBuckets.get(episodeId)!;
+      // The Traitors' Winner rankings: how many picked each team to win.
+      if (r.winningTeam) {
+        bucket.teamVotes ??= { FAITHFUL: 0, TRAITOR: 0 };
+        bucket.teamVotes[r.winningTeam] += 1;
+      }
       getRankedPositions(r.contestantIds, type as RankType, leavingByEpisode.get(episodeNumber) ?? []).forEach(({ contestantId, position }) => {
         bucket.sums.set(contestantId, (bucket.sums.get(contestantId) ?? 0) + position);
         bucket.counts.set(contestantId, (bucket.counts.get(contestantId) ?? 0) + 1);
@@ -150,6 +180,7 @@ export default function rankingsRouter(prisma: PrismaClient) {
           contestantId,
           averagePosition: sum / bucket.counts.get(contestantId)!,
         })),
+        ...(bucket.teamVotes ? { teamVotes: bucket.teamVotes } : {}),
       })),
       ...backfilledEpisodes.map((e) => ({
         episodeId: e.id,
@@ -227,7 +258,7 @@ export default function rankingsRouter(prisma: PrismaClient) {
 
     const episode = await prisma.episode.findUnique({
       where: { id: body.episodeId },
-      select: { airDate: true, dayKey: true, isBackfilled: true, isPreSeason: true, episodeNumber: true, seasonId: true, season: { select: { endDate: true, startDate: true, premiereDate: true, episodes: { select: { airDate: true, isPreSeason: true } }, show: { select: { rankingMode: true, format: true } } } } },
+      select: { airDate: true, dayKey: true, isBackfilled: true, isPreSeason: true, episodeNumber: true, seasonId: true, season: { select: { endDate: true, startDate: true, premiereDate: true, ...winnerTeamSeasonSelect, show: { select: { rankingMode: true, format: true } } } } },
     });
     if (!episode) {
       return res.status(404).json({ error: "Episode not found" });
@@ -252,6 +283,10 @@ export default function rankingsRouter(prisma: PrismaClient) {
       return res.status(403).json({ error: LATER_RANKING_ERROR });
     }
 
+    const contestantIds = [...new Set(body.rankings as string[])];
+    const team = resolveWinningTeam({ type: body.type, contestantIds, winningTeam: body.winningTeam }, episode);
+    if ("error" in team) return res.status(400).json({ error: team.error });
+
     try {
       const ranking = await prisma.ranking.create({
         data: {
@@ -259,7 +294,8 @@ export default function rankingsRouter(prisma: PrismaClient) {
           userId: body.userId,
           episodeId: body.episodeId,
           type: body.type,
-          contestantIds: [...new Set(body.rankings as string[])],
+          contestantIds,
+          winningTeam: team.winningTeam,
         },
       });
       res.json(ranking);
@@ -280,7 +316,7 @@ export default function rankingsRouter(prisma: PrismaClient) {
       });
     }
 
-    let rankingRows: { id: string; userId: string; episodeId: string; type: RankType; contestantIds: string[] }[];
+    let rankingRows: { id: string; userId: string; episodeId: string; type: RankType; contestantIds: string[]; winningTeam?: unknown }[];
     try {
       rankingRows = body.rankingsList.map((ranking: any) => {
         if (
@@ -302,6 +338,7 @@ export default function rankingsRouter(prisma: PrismaClient) {
           episodeId: ranking.episodeId,
           type: ranking.type as RankType,
           contestantIds: [...new Set(ranking.rankings as string[])],
+          winningTeam: ranking.winningTeam,
         };
       });
     } catch (error) {
@@ -314,7 +351,7 @@ export default function rankingsRouter(prisma: PrismaClient) {
     const episodeIds = [...new Set(rankingRows.map((r) => r.episodeId))];
     const episodes = await prisma.episode.findMany({
       where: { id: { in: episodeIds } },
-      select: { id: true, airDate: true, dayKey: true, isBackfilled: true, isPreSeason: true, episodeNumber: true, seasonId: true, season: { select: { endDate: true, startDate: true, premiereDate: true, episodes: { select: { airDate: true, isPreSeason: true } }, show: { select: { rankingMode: true, format: true } } } } },
+      select: { id: true, airDate: true, dayKey: true, isBackfilled: true, isPreSeason: true, episodeNumber: true, seasonId: true, season: { select: { endDate: true, startDate: true, premiereDate: true, ...winnerTeamSeasonSelect, show: { select: { rankingMode: true, format: true } } } } },
     });
     const episodeById = new Map(episodes.map((e) => [e.id, e]));
     const notRankable = rankingRows.some((r) => {
@@ -341,8 +378,15 @@ export default function rankingsRouter(prisma: PrismaClient) {
       return res.status(403).json({ error: LATER_RANKING_ERROR });
     }
 
+    const data = [];
+    for (const r of rankingRows) {
+      const team = resolveWinningTeam(r, episodeById.get(r.episodeId)!);
+      if ("error" in team) return res.status(400).json({ error: team.error });
+      data.push({ ...r, winningTeam: team.winningTeam });
+    }
+
     try {
-      const createdRankings = await prisma.ranking.createMany({ data: rankingRows, skipDuplicates: true });
+      const createdRankings = await prisma.ranking.createMany({ data, skipDuplicates: true });
       res.json(createdRankings);
     } catch (error) {
       res.status(500).json({ error: "Failed to create rankings" });
@@ -370,7 +414,7 @@ export default function rankingsRouter(prisma: PrismaClient) {
   // that season's roster, with no repeats.
   router.patch("/:id", requireAdmin(prisma), async (req, res) => {
     const { id } = req.params;
-    const { contestantIds } = req.body ?? {};
+    const { contestantIds, winningTeam } = req.body ?? {};
     if (
       !Array.isArray(contestantIds) ||
       contestantIds.length === 0 ||
@@ -383,14 +427,30 @@ export default function rankingsRouter(prisma: PrismaClient) {
     }
     const ranking = await prisma.ranking.findUnique({
       where: { id },
-      select: { episode: { select: { season: { select: { contestants: { select: { id: true } } } } } } },
+      select: {
+        type: true,
+        winningTeam: true,
+        episode: {
+          select: {
+            isPreSeason: true,
+            episodeNumber: true,
+            season: { select: { ...winnerTeamSeasonSelect, show: { select: { format: true } } } },
+          },
+        },
+      },
     });
     if (!ranking) return res.status(404).json({ error: "Ranking not found" });
     const roster = new Set(ranking.episode.season.contestants.map((c) => c.id));
     if (!contestantIds.every((c: string) => roster.has(c))) {
       return res.status(400).json({ error: "Every contestant must be on this season's roster" });
     }
-    const updated = await prisma.ranking.update({ where: { id }, data: { contestantIds } });
+    // Keeps the stored team pick unless the body changes it.
+    const team = resolveWinningTeam(
+      { type: ranking.type, contestantIds, winningTeam: winningTeam === undefined ? ranking.winningTeam : winningTeam },
+      ranking.episode
+    );
+    if ("error" in team) return res.status(400).json({ error: team.error });
+    const updated = await prisma.ranking.update({ where: { id }, data: { contestantIds, winningTeam: team.winningTeam } });
     res.json(updated);
   });
 
