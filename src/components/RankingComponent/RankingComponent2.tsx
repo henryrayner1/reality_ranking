@@ -383,6 +383,7 @@ const RankingComponent2 = () => {
               placement={entry.placement}
               season={currSeason}
               show={currShow}
+              episodeNumber={episodeNumber}
             />
           )}
         </div>
@@ -436,6 +437,7 @@ const RankingComponent2 = () => {
               placementPending={awaitingResults && !entry.eliminated}
               season={currSeason}
               show={currShow}
+              episodeNumber={episodeNumber}
             />
           )}
         </div>

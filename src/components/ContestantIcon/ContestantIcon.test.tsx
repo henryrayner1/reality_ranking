@@ -135,4 +135,45 @@ describe("ContestantIcon label fitting", () => {
     restore();
     expect(scale).toBe("");
   });
+
+  describe("Traitor badge", () => {
+    const traitorsShow = { id: "show1", name: "The Traitors", format: "TRAITORS" as const };
+    const seasonWith = (contestant: Record<string, unknown>): Season => ({
+      ...season,
+      contestants: [{ id: "c1", name: "Jane Doe", seasonId: "s1", ...contestant }],
+      episodes: [{ id: "e3", episodeNumber: 3, seasonId: "s1" }],
+    });
+
+    it("marks a Traitor from episode 1 on, but never in the pre-season column", () => {
+      const traitor = seasonWith({ team: "TRAITOR" });
+      const { unmount } = renderIcon({ season: traitor, show: traitorsShow, episodeNumber: 1 });
+      expect(screen.getByRole("img", { name: "Traitor" })).toBeInTheDocument();
+      unmount();
+      renderIcon({ season: traitor, show: traitorsShow, episodeNumber: 0 });
+      expect(screen.queryByRole("img", { name: "Traitor" })).not.toBeInTheDocument();
+    });
+
+    it("marks a recruited Faithful only from their recruitment episode", () => {
+      const recruit = seasonWith({ team: "TRAITOR", recruitedEpisodeId: "e3" });
+      const { unmount } = renderIcon({ season: recruit, show: traitorsShow, episodeNumber: 2 });
+      expect(screen.queryByRole("img", { name: "Traitor" })).not.toBeInTheDocument();
+      unmount();
+      renderIcon({ season: recruit, show: traitorsShow, episodeNumber: 3 });
+      expect(screen.getByRole("img", { name: "Traitor" })).toBeInTheDocument();
+    });
+
+    it("never marks Faithfuls, unknown teams, other shows, or icons without an episode", () => {
+      const cases = [
+        { season: seasonWith({ team: "FAITHFUL" }), show: traitorsShow, episodeNumber: 2 },
+        { season: seasonWith({}), show: traitorsShow, episodeNumber: 2 },
+        { season: seasonWith({ team: "TRAITOR" }), show: { ...traitorsShow, format: "STANDARD" as const }, episodeNumber: 2 },
+        { season: seasonWith({ team: "TRAITOR" }), show: traitorsShow },
+      ];
+      for (const props of cases) {
+        const { unmount } = renderIcon(props);
+        expect(screen.queryByRole("img", { name: "Traitor" })).not.toBeInTheDocument();
+        unmount();
+      }
+    });
+  });
 });

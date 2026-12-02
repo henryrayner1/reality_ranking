@@ -1,8 +1,8 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import {useSortable} from '@dnd-kit/sortable';
 import {CSS} from '@dnd-kit/utilities';
-import { type Season, type Show } from '../../utils/Constants';
-import { formatPlacement, getContestantPhotoUrl, getIconLabel, placementTier } from '../../utils/util';
+import { ShowFormats, Teams, type Season, type Show } from '../../utils/Constants';
+import { formatPlacement, getContestantPhotoUrl, getIconLabel, getTeamAsOf, placementTier } from '../../utils/util';
 
 
 interface IconProps {
@@ -18,6 +18,10 @@ interface IconProps {
     placementPending?: boolean;
     season: Season;
   show?: Show;
+  // The column's episode, for The Traitors' Traitor badge (shown once the
+  // contestant is a Traitor as of it). 0 = pre-season, which never shows it
+  // since nobody knows the Traitors yet. Omit for no badge.
+  episodeNumber?: number;
   photoUrl?: string;
 }
 
@@ -44,6 +48,10 @@ const ContestantIcon = (props:IconProps) => {
   // threaded through each call site as another prop.
   const rosterEntry = props.season.contestants?.find((c) => c.id === props.id);
   const uppercaseName = getIconLabel(props.name, rosterEntry?.firstNameHasSpace, rosterEntry?.nickname);
+
+  const isTraitor = props.show?.format === ShowFormats.TRAITORS
+    && props.episodeNumber != null && props.episodeNumber > 0
+    && !!rosterEntry && getTeamAsOf(rosterEntry, props.episodeNumber, props.season) === Teams.TRAITOR;
 
   const dragProps = props.isActive ? { ...attributes, ...listeners } : {};
 
@@ -93,6 +101,22 @@ const ContestantIcon = (props:IconProps) => {
           ...(props.dimmed ? { opacity: 0.25 } : {}),
         }}
       />
+      {isTraitor && (
+        <span
+          className="traitor-badge"
+          role="img"
+          aria-label="Traitor"
+          title="Traitor"
+          style={props.dimmed ? { opacity: 0.25 } : undefined}
+        >
+          {/* A dagger: blade, crossguard, grip. */}
+          <svg viewBox="0 0 10 10" aria-hidden="true">
+            <path d="M5 0.3 L5.9 6.3 L4.1 6.3 Z" />
+            <rect x="3" y="6.3" width="4" height="0.9" rx="0.4" />
+            <rect x="4.5" y="7.2" width="1" height="2.2" rx="0.4" />
+          </svg>
+        </span>
+      )}
       {props.placement
         ? <p className="placement-label">{formatPlacement(props.placement)}</p>
         : props.placementPending ? <p className="placement-label">Pending</p> : null}

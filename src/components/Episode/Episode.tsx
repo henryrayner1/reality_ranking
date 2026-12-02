@@ -75,14 +75,14 @@ const EpisodeComponent = ({ currEpisode, isActive, activeContestants, eliminated
                 <div className="episode-heading">{heading}</div>
                 {activeContestants.map((contestantId) => {
                     return <div key={contestantId} className="cell active-episode active-episode-column">
-                    <ContestantIcon name={getContestantName(contestantId)} photoUrl={getContestantPhotoUrl(contestantId)} id={contestantId} isActive={true} isEliminated={false} season={season} show={show}/>
+                    <ContestantIcon name={getContestantName(contestantId)} photoUrl={getContestantPhotoUrl(contestantId)} id={contestantId} isActive={true} isEliminated={false} season={season} show={show} episodeNumber={currEpisode.episodeNumber}/>
                   </div>
 })}
               </SortableContext>
             </DndContext>
             {eliminatedContestants.map((contestantId) => (
                 <div key={`${contestantId}-elim`} className="cell eliminated-episode active-episode-column">
-                  <ContestantIcon name={getContestantName(contestantId)} photoUrl={getContestantPhotoUrl(contestantId)} id={contestantId} isActive={false} isEliminated={true} season={season} show={show}/>
+                  <ContestantIcon name={getContestantName(contestantId)} photoUrl={getContestantPhotoUrl(contestantId)} id={contestantId} isActive={false} isEliminated={true} season={season} show={show} episodeNumber={currEpisode.episodeNumber}/>
                 </div>)
               )}
             </> : <>
