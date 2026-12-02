@@ -14,7 +14,11 @@ import { showsQueryKey, useSeasons, useShows } from "../../../hooks/queries";
 
 type ContestantChanges = Parameters<typeof updateContestant>[1];
 
-const TEAM_OPTIONS = [
+// "Unknown" (team null) is for contestants added before the season reveals
+// who the Traitors are; it's the default for a new contestant.
+const UNKNOWN_TEAM = "UNKNOWN";
+const TEAM_OPTIONS: { value: Team | typeof UNKNOWN_TEAM; label: string }[] = [
+  { value: UNKNOWN_TEAM, label: "Unknown" },
   { value: Teams.FAITHFUL, label: "Faithful" },
   { value: Teams.TRAITOR, label: "Traitor" },
 ];
@@ -230,14 +234,15 @@ const AdminContestants = ({ showId, seasonId }: AdminContestantsProps) => {
                     label="Team"
                     name="team"
                     options={TEAM_OPTIONS}
-                    value={(contestant.team ?? "") as Team}
-                    onChange={(team) =>
+                    value={contestant.team ?? UNKNOWN_TEAM}
+                    onChange={(choice) => {
+                      const team = choice === UNKNOWN_TEAM ? null : choice;
                       setContestant((c) => ({
                         ...c,
                         team,
-                        ...(team === Teams.FAITHFUL && { recruitedEpisodeId: null }),
-                      }))
-                    }
+                        ...(team !== Teams.TRAITOR && { recruitedEpisodeId: null }),
+                      }));
+                    }}
                   />
                 </div>
                 {contestant.team === Teams.TRAITOR && (
@@ -253,7 +258,7 @@ const AdminContestants = ({ showId, seasonId }: AdminContestantsProps) => {
                   </AdminUI.Select>
                 )}
                 <div className="text-xs text-[#888]">
-                  The team they end the game on. A recruited Faithful is a Traitor recruited in that episode.
+                  The team they end the game on. A recruited Faithful is a Traitor recruited in that episode. Leave it Unknown until it's revealed.
                 </div>
               </AdminUI.FormGroup>
             )}
@@ -384,9 +389,9 @@ const AdminContestants = ({ showId, seasonId }: AdminContestantsProps) => {
                   }
                   right={
                     <>
-                      {isTraitors && c.team && (
+                      {isTraitors && (
                         <AdminUI.Badge
-                          label={c.team === Teams.TRAITOR ? (c.recruitedEpisodeId ? "Recruited Traitor" : "Traitor") : "Faithful"}
+                          label={!c.team ? "Team unknown" : c.team === Teams.TRAITOR ? (c.recruitedEpisodeId ? "Recruited Traitor" : "Traitor") : "Faithful"}
                           variant={c.team === Teams.TRAITOR ? "purple" : "gray"}
                         />
                       )}

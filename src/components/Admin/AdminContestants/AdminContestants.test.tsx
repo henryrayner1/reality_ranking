@@ -253,5 +253,34 @@ describe("AdminContestants", () => {
       await user.click(screen.getByText("Save changes"));
       expect(util.updateContestant).toHaveBeenCalledWith("c1", { team: "TRAITOR", recruitedEpisodeId: "e4" });
     });
+
+    it("defaults a new contestant to Unknown and adds them with no team", async () => {
+      const user = userEvent.setup();
+      vi.spyOn(queries, "useShows").mockReturnValue({ data: [{ ...show, format: "TRAITORS" }], isLoading: false } as any);
+      renderWithProviders(<AdminContestants showId="s1" seasonId="se1" />);
+      expect(screen.getByRole("radio", { name: "Unknown" })).toBeChecked();
+      expect(screen.getAllByText("Team unknown").length).toBe(2);
+      await user.type(screen.getByPlaceholderText("e.g. Tiyana Kaloko"), "Pre Season");
+      await user.click(screen.getByText("Add contestant", { selector: "button" }));
+      const sent = vi.mocked(util.addContestant).mock.calls[0][0];
+      expect(sent.team ?? null).toBeNull();
+    });
+
+    it("clears a revealed team (and its recruitment episode) back to Unknown", async () => {
+      const user = userEvent.setup();
+      vi.spyOn(queries, "useShows").mockReturnValue({ data: [{ ...show, format: "TRAITORS" }], isLoading: false } as any);
+      vi.spyOn(queries, "useSeasons").mockReturnValue({
+        data: [{ ...traitorsSeason, contestants: [{ id: "c1", name: "Active One", seasonId: "se1", status: "ACTIVE", team: "TRAITOR", recruitedEpisodeId: "e4" }] }],
+        isLoading: false,
+      } as any);
+      renderWithProviders(<AdminContestants showId="s1" seasonId="se1" />);
+      expect(screen.getByText("Recruited Traitor")).toBeInTheDocument();
+      await user.click(screen.getByText("Edit"));
+      expect(screen.getByRole("radio", { name: "Traitor" })).toBeChecked();
+      await user.click(screen.getByRole("radio", { name: "Unknown" }));
+      expect(screen.queryByLabelText("Became a Traitor")).not.toBeInTheDocument();
+      await user.click(screen.getByText("Save changes"));
+      expect(util.updateContestant).toHaveBeenCalledWith("c1", { team: null, recruitedEpisodeId: null });
+    });
   });
 });
