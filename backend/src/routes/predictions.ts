@@ -16,7 +16,7 @@ export default function predictionsRouter(prisma: PrismaClient) {
     }
     const predictions = await prisma.prediction.findMany({
       where: { userId: res.locals.userId, episode: { seasonId } },
-      select: { id: true, episodeId: true, contestantIds: true, updatedAt: true },
+      select: { id: true, episodeId: true, contestantIds: true, team: true, updatedAt: true },
     });
     res.json(predictions);
   });
@@ -25,13 +25,20 @@ export default function predictionsRouter(prisma: PrismaClient) {
   // episode of the season that has already aired. Episodes still open for
   // predictions are never included, so the crowd's pick can't sway anyone.
   // Ordinary episodes count every pick; the finale counts only each person's
-  // predicted winner (contestantIds[0]).
+  // predicted winner (contestantIds[0]), or on a Traitors show the team
+  // predicted to win (teamVotes).
   router.get("/insights/:seasonId", async (req, res) => {
     const { seasonId } = req.params;
+    const season = await prisma.season.findUnique({
+      where: { id: seasonId },
+      select: { show: { select: { format: true } } },
+    });
+    const isTraitors = season?.show.format === "TRAITORS";
     const predictions = await prisma.prediction.findMany({
       where: { episode: { seasonId, isPreSeason: false, airDate: { lte: new Date() } } },
       select: {
         contestantIds: true,
+        team: true,
         episode: { select: { id: true, episodeNumber: true, isFinale: true } },
       },
     });
@@ -45,14 +52,25 @@ export default function predictionsRouter(prisma: PrismaClient) {
       // Finale only: contestantId -> how many predictions put them at each
       // placement (index 0 = winner, 1 = 2nd, ...).
       placementVotes?: Record<string, number[]>;
+      // Traitors finale only: how many predicted each team to win.
+      teamVotes?: { FAITHFUL: number; TRAITOR: number };
     }>();
     for (const p of predictions) {
       const ep = p.episode;
       let entry = byEpisode.get(ep.id);
       if (!entry) {
         entry = { episodeId: ep.id, episodeNumber: ep.episodeNumber, isFinale: ep.isFinale, predictorCount: 0, votes: {} };
-        if (ep.isFinale) entry.placementVotes = {};
+        if (ep.isFinale && isTraitors) entry.teamVotes = { FAITHFUL: 0, TRAITOR: 0 };
+        else if (ep.isFinale) entry.placementVotes = {};
         byEpisode.set(ep.id, entry);
+      }
+      if (entry.teamVotes) {
+        // A placement-order prediction saved before the show was switched to
+        // Traitors has no team: leave it out rather than count it as a vote.
+        if (!p.team) continue;
+        entry.predictorCount += 1;
+        entry.teamVotes[p.team] += 1;
+        continue;
       }
       entry.predictorCount += 1;
       if (entry.placementVotes) {
@@ -72,15 +90,19 @@ export default function predictionsRouter(prisma: PrismaClient) {
 
   // Create or replace the user's prediction for an upcoming episode.
   router.put("/", requireUser(), async (req, res) => {
-    const { episodeId, contestantIds } = req.body ?? {};
+    const { episodeId, team } = req.body ?? {};
+    // A Traitors finale prediction is a team, with no contestants.
+    const contestantIds = req.body?.contestantIds ?? (team ? [] : undefined);
     if (!episodeId || typeof episodeId !== "string") {
       return res.status(400).json({ error: "episodeId is required" });
     }
-    if (
-      !Array.isArray(contestantIds) ||
-      contestantIds.length === 0 ||
-      !contestantIds.every((id) => typeof id === "string")
-    ) {
+    if (team != null && team !== "FAITHFUL" && team !== "TRAITOR") {
+      return res.status(400).json({ error: "team must be FAITHFUL or TRAITOR" });
+    }
+    if (!Array.isArray(contestantIds) || !contestantIds.every((id) => typeof id === "string")) {
+      return res.status(400).json({ error: "contestantIds must be an array of ids" });
+    }
+    if (team == null && contestantIds.length === 0) {
       return res.status(400).json({ error: "contestantIds must be a non-empty array of ids" });
     }
     if (new Set(contestantIds).size !== contestantIds.length) {
@@ -98,7 +120,7 @@ export default function predictionsRouter(prisma: PrismaClient) {
         season: {
           select: {
             endDate: true,
-            show: { select: { rankingMode: true } },
+            show: { select: { rankingMode: true, format: true } },
             contestants: { select: { id: true } },
             episodes: {
               select: { episodeNumber: true, eliminations: { select: { contestantId: true } } },
@@ -110,6 +132,25 @@ export default function predictionsRouter(prisma: PrismaClient) {
     if (!episode) return res.status(404).json({ error: "Episode not found" });
     if (!isPredictionOpen(episode, episode.season, episode.season.show.rankingMode)) {
       return res.status(403).json({ error: "Predictions for this episode are closed" });
+    }
+
+    // The Traitors' finale is a team pick; every other prediction is contestants.
+    const wantsTeam = episode.isFinale && episode.season.show.format === "TRAITORS";
+    if (wantsTeam) {
+      if (team == null || contestantIds.length > 0) {
+        return res.status(400).json({ error: "Pick the team you think will win: FAITHFUL or TRAITOR" });
+      }
+      const userId = res.locals.userId as string;
+      const prediction = await prisma.prediction.upsert({
+        where: { userId_episodeId: { userId, episodeId } },
+        create: { userId, episodeId, contestantIds: [], team },
+        update: { contestantIds: [], team },
+        select: { id: true, episodeId: true, contestantIds: true, team: true, updatedAt: true },
+      });
+      return res.json(prediction);
+    }
+    if (team != null) {
+      return res.status(400).json({ error: "Only a Traitors finale prediction picks a team" });
     }
 
     const remaining = getRemainingContestantIds(
@@ -136,9 +177,9 @@ export default function predictionsRouter(prisma: PrismaClient) {
     const userId = res.locals.userId as string;
     const prediction = await prisma.prediction.upsert({
       where: { userId_episodeId: { userId, episodeId } },
-      create: { userId, episodeId, contestantIds },
-      update: { contestantIds },
-      select: { id: true, episodeId: true, contestantIds: true, updatedAt: true },
+      create: { userId, episodeId, contestantIds, team: null },
+      update: { contestantIds, team: null },
+      select: { id: true, episodeId: true, contestantIds: true, team: true, updatedAt: true },
     });
     res.json(prediction);
   });

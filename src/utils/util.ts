@@ -189,13 +189,14 @@ export const getMyPredictions = async (seasonId: string): Promise<Prediction[]> 
   return res.json();
 };
 
-export const savePrediction = async (episodeId: string, contestantIds: string[]): Promise<Prediction> => {
+// A Traitors finale prediction sends a team and no contestants.
+export const savePrediction = async (episodeId: string, contestantIds: string[], team?: Team): Promise<Prediction> => {
   const res = await apiFetch('/api/predictions', {
     method: 'PUT',
     headers: {
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ episodeId, contestantIds }),
+    body: JSON.stringify(team ? { episodeId, team } : { episodeId, contestantIds }),
   });
   if (!res.ok) {
     const body = await res.json().catch(() => null);

@@ -1,5 +1,7 @@
 import {
   formatNameList,
+  getTeamShares,
+  getWinningTeam,
   getPredictedPlacementFor,
   getPredictionRanksFor,
   getFinaleStandings,
@@ -9,7 +11,7 @@ import {
   getRemainingContestantIds,
   isPredictionOpen,
 } from "./predictions";
-import type { Season } from "./Constants";
+import type { Contestant, Episode, Season } from "./Constants";
 
 const NOW = new Date("2026-11-12T12:00:00Z").getTime();
 const future = new Date(NOW + 60 * 60 * 1000).toISOString();
@@ -208,5 +210,43 @@ describe("getPredictedPlacementFor", () => {
   it("is null for someone not in the finale, or with no finale predictions", () => {
     expect(getPredictedPlacementFor("c", season, insights)).toBeNull();
     expect(getPredictedPlacementFor("a", season, insights.slice(0, 1))).toBeNull();
+  });
+});
+
+describe("The Traitors' finale", () => {
+  const contestants = [
+    { id: "a", name: "Alan", seasonId: "s", team: "FAITHFUL" },
+    { id: "t", name: "Tina", seasonId: "s", team: "TRAITOR" },
+    { id: "r", name: "Rob", seasonId: "s", team: "TRAITOR", recruitedEpisodeId: "e2" },
+    { id: "u", name: "Uma", seasonId: "s" },
+  ] as Contestant[];
+  const finaleWith = (winners: string[]) =>
+    ({ id: "e9", episodeNumber: 9, seasonId: "s", isFinale: true, eliminations: winners.map((id) => ({ contestantId: id, placement: 1 })) }) as unknown as Episode;
+  const seasonWith = (finale: Episode) =>
+    ({ id: "s", showId: "x", seasonNumber: 1, contestants, episodes: [{ id: "e2", episodeNumber: 2, seasonId: "s" }, finale] }) as Season;
+
+  it("finds the winning team from the placement-1 winners, counting recruits as Traitors", () => {
+    const finale = finaleWith(["t", "r"]);
+    expect(getWinningTeam(finale, seasonWith(finale))).toBe("TRAITOR");
+  });
+
+  it("has no winning team before results, or when the winners' teams are mixed or unknown", () => {
+    const none = finaleWith([]);
+    expect(getWinningTeam(none, seasonWith(none))).toBeNull();
+    const mixed = finaleWith(["a", "t"]);
+    expect(getWinningTeam(mixed, seasonWith(mixed))).toBeNull();
+    const unknown = finaleWith(["u"]);
+    expect(getWinningTeam(unknown, seasonWith(unknown))).toBeNull();
+  });
+
+  it("gives each team's share of predictors", () => {
+    expect(getTeamShares({ predictorCount: 4, teamVotes: { FAITHFUL: 1, TRAITOR: 3 } })).toEqual({ FAITHFUL: 0.25, TRAITOR: 0.75 });
+    expect(getTeamShares({ predictorCount: 0 })).toEqual({ FAITHFUL: 0, TRAITOR: 0 });
+  });
+
+  it("has no Predicted finish diamond for a team finale", () => {
+    const finale = finaleWith([]);
+    const agg = { episodeId: "e9", episodeNumber: 9, isFinale: true, predictorCount: 2, votes: {}, teamVotes: { FAITHFUL: 2, TRAITOR: 0 } };
+    expect(getPredictedPlacementFor("a", seasonWith(finale), [agg])).toBeNull();
   });
 });

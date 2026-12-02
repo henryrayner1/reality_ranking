@@ -147,7 +147,8 @@ model Ranking {
 
 // A user's guess for an upcoming episode, editable until it airs. For an
 // ordinary episode contestantIds holds the eliminationCount picks (unordered);
-// for the finale it's the full predicted placement order, winner first.
+// for the finale it's the full predicted placement order, winner first, except
+// on a Traitors show, where the finale prediction is a team (see team).
 model Prediction {
   id            String    @id @default(cuid())
   userId        String
@@ -155,6 +156,9 @@ model Prediction {
   episodeId     String
   episode       Episode   @relation(fields: [episodeId], references: [id], onDelete: Cascade)
   contestantIds String[]
+  // The Traitors' finale only: the team predicted to win (contestantIds is
+  // then empty). Null for every other prediction.
+  team          Team?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
