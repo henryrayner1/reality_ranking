@@ -95,4 +95,24 @@ describe("PredictionInsights", () => {
     render(<PredictionInsights currSeason={season} currShow={{ ...show, displayFullName: true }} insights={insights} loadingFlag={false} />);
     expect(within(rowFor("Episode 1")).getAllByText("Ann Ash").length).toBeGreaterThan(0);
   });
+
+  it("shows a Traitors finale as Faithfuls vs Traitors shares", () => {
+    const traitorsSeason = {
+      ...season,
+      contestants: contestants.map((c) => ({ ...c, team: c.id === "b" ? "TRAITOR" : "FAITHFUL" })),
+    } as unknown as Season;
+    const data: PredictionInsightsEpisode[] = [
+      { episodeId: "e3", episodeNumber: 3, isFinale: true, predictorCount: 4, votes: {}, teamVotes: { FAITHFUL: 1, TRAITOR: 3 } },
+    ];
+    render(<PredictionInsights currSeason={traitorsSeason} currShow={{ ...show, format: "TRAITORS" }} insights={data} loadingFlag={false} />);
+    const row = rowFor("Episode 3");
+    const most = within(row).getByText("Most predicted to win").parentElement as HTMLElement;
+    expect(within(most).getByText("Traitors")).toBeInTheDocument();
+    expect(within(most).getByText("75%")).toBeInTheDocument();
+    expect(within(row).getByText("Predicted winning team")).toBeInTheDocument();
+    expect(within(row).getByRole("img", { name: "Faithfuls 25%, Traitors 75%" })).toBeInTheDocument();
+    // Cal (placement 1) was a Faithful.
+    expect(within(row).getByText("Winners: the Faithfuls")).toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "View all" })).not.toBeInTheDocument();
+  });
 });

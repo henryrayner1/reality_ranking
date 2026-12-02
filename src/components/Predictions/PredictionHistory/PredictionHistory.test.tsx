@@ -51,4 +51,40 @@ describe("PredictionHistory", () => {
     expect(screen.queryByText("Your pick")).not.toBeInTheDocument();
     expect(screen.getAllByText("Eliminated").length).toBeGreaterThan(0);
   });
+
+  describe("The Traitors' finale", () => {
+    const traitorsSeason = {
+      ...season,
+      contestants: [
+        { ...contestants[0], team: "FAITHFUL" },
+        { ...contestants[1], team: "FAITHFUL" },
+        { ...contestants[2], team: "TRAITOR" },
+      ],
+    } as Season;
+    const finale = [
+      { id: "e4", episodeNumber: 4, seasonId: "se1", isFinale: true, eliminations: [elim("a", 1), elim("b", 1), elim("c")] },
+    ] as unknown as Episode[];
+    const show = { id: "s1", name: "The Traitors", format: "TRAITORS" as const };
+
+    it("marks a correct team pick and names the winning team", () => {
+      const picks = new Map<string, Prediction>([["e4", { id: "p", episodeId: "e4", contestantIds: [], team: "FAITHFUL", updatedAt: "" }]]);
+      render(<PredictionHistory episodes={finale} predictionsByEpisode={picks} season={traitorsSeason} show={show} loggedIn />);
+      const row = rowFor("Episode 4");
+      expect(within(row).getByText("Your pick")).toBeInTheDocument();
+      expect(within(row).getByLabelText("Correct")).toBeInTheDocument();
+      expect(within(row).getByText("Winners: the Faithfuls")).toBeInTheDocument();
+    });
+
+    it("marks a wrong team pick", () => {
+      const picks = new Map<string, Prediction>([["e4", { id: "p", episodeId: "e4", contestantIds: [], team: "TRAITOR", updatedAt: "" }]]);
+      render(<PredictionHistory episodes={finale} predictionsByEpisode={picks} season={traitorsSeason} show={show} loggedIn />);
+      expect(within(rowFor("Episode 4")).getByLabelText("Wrong")).toBeInTheDocument();
+    });
+
+    it("doesn't count an old placement-order prediction as a team pick", () => {
+      const picks = new Map<string, Prediction>([["e4", { id: "p", episodeId: "e4", contestantIds: ["a", "b", "c"], updatedAt: "" }]]);
+      render(<PredictionHistory episodes={finale} predictionsByEpisode={picks} season={traitorsSeason} show={show} loggedIn />);
+      expect(within(rowFor("Episode 4")).getByText("No prediction")).toBeInTheDocument();
+    });
+  });
 });

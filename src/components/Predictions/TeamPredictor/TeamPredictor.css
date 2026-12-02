@@ -1,0 +1,114 @@
+/* The Traitors' finale prediction: two team cards (Faithfuls / Traitors),
+   each listing that team's players still in. Team colours are on :root in
+   index.css. */
+
+.team-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+@media (max-width: 600px) {
+  .team-options {
+    grid-template-columns: 1fr;
+  }
+}
+
+.team-option {
+  --team-color: var(--team-faithful);
+  --team-tint: var(--team-faithful-tint);
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.75rem;
+  border: 2px solid var(--rk-card-border);
+  border-top: 4px solid var(--team-color);
+  border-radius: 12px;
+  background: var(--rk-card-raised);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.team-option * {
+  cursor: inherit;
+}
+
+.team-traitor {
+  --team-color: var(--team-traitor);
+  --team-tint: var(--team-traitor-tint);
+}
+
+.team-option:hover {
+  border-color: var(--team-color);
+}
+
+.team-option:focus-visible {
+  outline: 2px solid var(--team-color);
+  outline-offset: 2px;
+}
+
+.team-option-selected,
+.team-option-selected:hover {
+  border-color: var(--team-color);
+  background: var(--team-tint);
+}
+
+.team-option-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.team-option-name {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--team-color);
+}
+
+.team-option-count {
+  font-size: 0.8rem;
+  color: var(--rk-muted);
+}
+
+.team-members {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  gap: 0.4rem;
+}
+
+/* Chips sit on the raised card, so drop to the card colour for contrast. */
+.team-member {
+  background: var(--rk-card-bg);
+}
+
+.team-members-empty {
+  margin: 0;
+  font-size: 0.85rem;
+  font-style: italic;
+  color: var(--rk-muted);
+}
+
+/* Saved summary: the predicted team's players under the sentence. */
+.team-summary {
+  --team-color: var(--team-faithful);
+  padding: 0.75rem;
+  border-top: 4px solid var(--team-color);
+  border-radius: 12px;
+  background: var(--rk-card-raised);
+}
+
+.team-summary.team-traitor {
+  --team-color: var(--team-traitor);
+}
+
+.team-unknown-note {
+  margin: 0.6rem 0 0;
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--rk-muted);
+}

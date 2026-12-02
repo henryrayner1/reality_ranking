@@ -153,3 +153,36 @@
     align-items: center;
   }
 }
+
+/* The Traitors' finale: a team in place of contestant chips. Team colours
+   are on :root in index.css. */
+.history-team {
+  --team-color: var(--team-faithful);
+  --team-tint: var(--team-faithful-tint);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 8.5rem;
+  min-height: 3.3rem;
+  padding: 0.4rem 0.75rem;
+  border-left: 4px solid var(--team-color);
+  border-radius: 10px;
+  background: var(--team-tint);
+}
+
+.history-team-traitor {
+  --team-color: var(--team-traitor);
+  --team-tint: var(--team-traitor-tint);
+}
+
+.history-team-name {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--team-color);
+}
+
+.history-team-note {
+  font-size: 0.75rem;
+  color: var(--rk-muted);
+}

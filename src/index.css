@@ -295,6 +295,12 @@ body {
   --placement-gold: #D4A72C;
   --placement-silver: #848D9C;
   --placement-bronze: #B8733A;
+  /* The Traitors' two teams (finale team prediction, Past episodes,
+     Insights' Predictions view). */
+  --team-faithful: #3B6FB6;
+  --team-faithful-tint: #E3ECF8;
+  --team-traitor: #A32D2D;
+  --team-traitor-tint: #F7E4E4;
   --rk-card-border: rgba(60, 90, 150, 0.16);
   --rk-card-shadow: 0 1px 2px rgba(20, 16, 60, 0.05), 0 4px 14px rgba(20, 16, 60, 0.06);
   --rk-header-bg: rgb(189, 203, 226);

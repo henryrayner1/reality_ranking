@@ -1,6 +1,6 @@
 import ContestantChip from "../ContestantChip/ContestantChip";
-import type { Contestant, Episode, Prediction, Season, Show } from "../../../utils/Constants";
-import { getEpisodeEliminations } from "../../../utils/predictions";
+import { ShowFormats, type Contestant, type Episode, type Prediction, type Season, type Show, type Team } from "../../../utils/Constants";
+import { formatTeam, getEpisodeEliminations, getWinningTeam } from "../../../utils/predictions";
 import { getPredictionName } from "../../../utils/util";
 import "./PredictionHistory.css";
 
@@ -24,6 +24,16 @@ const Person = ({ contestant, season, show, mark, placement }: {
 }) => (
   <div className={`prediction-chip history-person${mark ? ` history-person-${mark}` : ""}`}>
     <ContestantChip contestant={contestant} season={season} show={show} placement={placement} />
+    {mark && <span className="history-mark" aria-label={mark === "correct" ? "Correct" : "Wrong"}>{mark === "correct" ? "✓" : "✗"}</span>}
+  </div>
+);
+
+// The Traitors' finale: a team in place of contestant chips. Shared with
+// Insights' Predictions view.
+export const TeamTag = ({ team, mark, note }: { team: Team; mark?: "correct" | "wrong"; note?: string }) => (
+  <div className={`history-team history-team-${team.toLowerCase()}${mark ? ` history-person-${mark}` : ""}`}>
+    <span className="history-team-name">{formatTeam(team)}</span>
+    {note && <span className="history-team-note">{note}</span>}
     {mark && <span className="history-mark" aria-label={mark === "correct" ? "Correct" : "Wrong"}>{mark === "correct" ? "✓" : "✗"}</span>}
   </div>
 );
@@ -53,6 +63,11 @@ const PredictionHistory = ({ episodes, predictionsByEpisode, season, show, logge
         };
 
         const actualSorted = [...actual].sort((a, b) => (a.placement ?? Infinity) - (b.placement ?? Infinity));
+        // The Traitors' finale is predicted as a team, judged on the team
+        // the winners were on.
+        const teamFinale = ep.isFinale && show?.format === ShowFormats.TRAITORS;
+        const winningTeam = teamFinale ? getWinningTeam(ep, season) : null;
+        const pickedTeam = teamFinale ? prediction?.team ?? null : null;
 
         return (
           <li key={ep.id} className="history-row">
@@ -62,9 +77,13 @@ const PredictionHistory = ({ episodes, predictionsByEpisode, season, show, logge
             </div>
             {loggedIn && (
               <div className="history-section">
-                <span className="history-label">{ep.isFinale ? "Your predicted order" : "Your pick"}</span>
+                <span className="history-label">{ep.isFinale && !teamFinale ? "Your predicted order" : "Your pick"}</span>
                 <div className="history-people">
-                  {prediction
+                  {teamFinale
+                    ? pickedTeam
+                      ? <TeamTag team={pickedTeam} note="to win" mark={winningTeam ? (pickedTeam === winningTeam ? "correct" : "wrong") : undefined} />
+                      : <span className="history-empty">{predictionsError ? "Couldn't load" : "No prediction"}</span>
+                    : prediction
                     ? prediction.contestantIds.map((id, i) => {
                         const c = byId.get(id);
                         return c ? <Person key={id} contestant={c} season={season} show={show} mark={markFor(id, i + 1)} placement={ep.isFinale ? i + 1 : undefined} /> : null;
@@ -83,7 +102,10 @@ const PredictionHistory = ({ episodes, predictionsByEpisode, season, show, logge
                     })
                   : <span className="history-empty">{noElimination ? "No elimination" : "Results pending"}</span>}
               </div>
-              {ep.isFinale && resolved && placementOf.size > 0 && (
+              {teamFinale && winningTeam && (
+                <span className="history-winner">Winners: the {formatTeam(winningTeam)}</span>
+              )}
+              {ep.isFinale && !teamFinale && resolved && placementOf.size > 0 && (
                 <span className="history-winner">Winner: {(() => {
                   const w = byId.get([...placementOf].find(([, p]) => p === 1)?.[0] ?? "");
                   return w ? getPredictionName(w, show) : "—";

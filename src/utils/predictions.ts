@@ -1,4 +1,5 @@
-import type { Contestant, Episode, EliminationEntry, PredictionInsightsEpisode, Season } from "./Constants";
+import type { Contestant, Episode, EliminationEntry, PredictionInsightsEpisode, Season, Team } from "./Constants";
+import { getTeamAsOf } from "./util";
 import { isSeasonEnded } from "./episodeRankability";
 
 // Kept in sync by hand with backend/src/utils/predictions.ts. If the two
@@ -204,10 +205,38 @@ export const getPredictedPlacementFor = (
   insights: PredictionInsightsEpisode[]
 ): PredictedPlacement | null => {
   const agg = insights.find((a) => a.isFinale && a.predictorCount > 0);
-  if (!agg) return null;
+  // A Traitors finale predicts a team, not placements.
+  if (!agg || agg.teamVotes) return null;
   const standings = getFinaleStandings(agg, getRemainingContestants(season, agg.episodeNumber));
   const index = standings.findIndex((s) => s.contestantId === contestantId);
   const averagePlacement = standings[index]?.averagePlacement;
   if (averagePlacement == null) return null;
   return { episodeNumber: agg.episodeNumber, averagePlacement, position: index + 1 };
+};
+
+// The Traitors: "Faithfuls" / "Traitors".
+export const formatTeam = (team: Team) => (team === "TRAITOR" ? "Traitors" : "Faithfuls");
+
+// The Traitors: the team that won the finale, from its placement-1 (WINNER)
+// rows and each winner's team as of the finale. Null until results are in,
+// or if the winners' teams are unknown or mixed (shouldn't happen).
+export const getWinningTeam = (episode: Episode, season: Season): Team | null => {
+  const byId = new Map(season.contestants.map((c) => [c.id, c]));
+  const teams = new Set(
+    getEpisodeEliminations(episode)
+      .filter((e) => e.placement === 1)
+      .map((e) => {
+        const c = byId.get(e.contestantId);
+        return c ? getTeamAsOf(c, episode.episodeNumber, season) : null;
+      })
+  );
+  if (teams.size !== 1) return null;
+  const [team] = teams;
+  return team ?? null;
+};
+
+// The Traitors: a team's share of finale predictions (0-1).
+export const getTeamShares = (agg: Pick<PredictionInsightsEpisode, "predictorCount" | "teamVotes">): Record<Team, number> => {
+  const share = (n: number) => (agg.predictorCount > 0 ? n / agg.predictorCount : 0);
+  return { FAITHFUL: share(agg.teamVotes?.FAITHFUL ?? 0), TRAITOR: share(agg.teamVotes?.TRAITOR ?? 0) };
 };

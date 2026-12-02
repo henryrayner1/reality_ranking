@@ -148,7 +148,11 @@ const ContestantDetailPanel = (props: ContestantDetailPanelProps) => {
               eliminationInfo={selectedEliminationInfo}
               predictionRanks={props.predictionInsights ? getPredictionRanksFor(selected.id, currSeason, props.predictionInsights) : undefined}
               predictedPlacement={props.predictionInsights ? getPredictedPlacementFor(selected.id, currSeason, props.predictionInsights) : undefined}
-              finaleEpisodeNumber={props.predictionInsights?.find((p) => p.isFinale && p.predictorCount > 0)?.episodeNumber}
+              finaleEpisodeNumber={
+                // A Traitors finale predicts a team, so it has no "Predicted
+                // finish" diamond to keep room for on the axis.
+                props.predictionInsights?.find((p) => p.isFinale && p.predictorCount > 0 && !p.teamVotes)?.episodeNumber
+              }
             />
           </>
         )}

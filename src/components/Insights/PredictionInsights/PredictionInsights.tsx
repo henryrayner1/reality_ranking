@@ -4,18 +4,22 @@ import PredictionVoteBars from "../PredictionVoteBars/PredictionVoteBars";
 import FinalePlacementBars from "../FinalePlacementBars/FinalePlacementBars";
 import PageLoading from "../../PageLoading/PageLoading";
 import * as AdminUI from "../../../utils/AdminComponents";
-import type { Contestant, Episode, PredictionInsightsEpisode, Season, Show } from "../../../utils/Constants";
+import { ShowFormats, type Contestant, type Episode, type PredictionInsightsEpisode, type Season, type Show, type Team } from "../../../utils/Constants";
 import {
   formatPercent,
+  formatTeam,
   getAiredEpisodes,
   getEpisodeEliminations,
   getFinaleStandings,
   getPredictionStandings,
   getRemainingContestants,
+  getTeamShares,
+  getWinningTeam,
   type FinaleStanding,
   type PredictionStanding,
 } from "../../../utils/predictions";
 import { getPredictionName } from "../../../utils/util";
+import { TeamTag } from "../../Predictions/PredictionHistory/PredictionHistory";
 import "../../Predictions/PredictionHistory/PredictionHistory.css";
 import "./PredictionInsights.css";
 
@@ -27,6 +31,30 @@ interface PredictionInsightsProps {
 }
 
 const TOP_COUNT = 3;
+const TEAMS: Team[] = ["FAITHFUL", "TRAITOR"];
+
+// The Traitors' finale: one bar split between the two teams' shares.
+const TeamShareBar = ({ shares }: { shares: Record<Team, number> }) => {
+  const summary = TEAMS.map((t) => `${formatTeam(t)} ${formatPercent(shares[t])}`).join(", ");
+  return (
+    <div className="finale-bars-wrap">
+      <div className="team-share-labels">
+        {TEAMS.map((t) => (
+          <span key={t} className={`team-share-label team-share-${t.toLowerCase()}`}>
+            {formatTeam(t)} {formatPercent(shares[t])}
+          </span>
+        ))}
+      </div>
+      <div className="finale-bar-track team-share-track" role="img" aria-label={summary} title={summary}>
+        {TEAMS.map((t) =>
+          shares[t] > 0 ? (
+            <div key={t} className={`finale-bar-segment team-share-${t.toLowerCase()}`} style={{ width: `${Math.min(100, shares[t] * 100)}%` }} />
+          ) : null
+        )}
+      </div>
+    </div>
+  );
+};
 
 // Insights' Predictions view: the Predictions page's Past episodes layout,
 // with everyone's aggregate picks in place of the user's own. Only aired
@@ -89,6 +117,12 @@ const PredictionInsights = ({ currSeason, currShow, insights, loadingFlag }: Pre
           const actualSorted = [...actual].sort((a, b) => (a.placement ?? Infinity) - (b.placement ?? Infinity));
           const noElimination = actual.length === 0 && ep.eliminationCount === 0 && !ep.isFinale;
           const verb = ep.isFinale ? "win" : "go home";
+          // The Traitors' finale was predicted as a team.
+          const teamFinale = ep.isFinale && currShow?.format === ShowFormats.TRAITORS;
+          const teamShares = teamFinale && agg && agg.predictorCount > 0 ? getTeamShares(agg) : null;
+          const topShare = teamShares ? Math.max(teamShares.FAITHFUL, teamShares.TRAITOR) : 0;
+          const topTeams = teamShares ? TEAMS.filter((t) => teamShares[t] === topShare && topShare > 0) : [];
+          const winningTeam = teamFinale ? getWinningTeam(ep, currSeason) : null;
 
           return (
             <li key={ep.id} className="history-row insights-prediction-row">
@@ -100,7 +134,11 @@ const PredictionInsights = ({ currSeason, currShow, insights, loadingFlag }: Pre
               <div className="history-section">
                 <span className="history-label">Most predicted to {verb}</span>
                 <div className="history-people">
-                  {top.length > 0
+                  {teamFinale
+                    ? topTeams.length > 0
+                      ? topTeams.map((t) => <TeamTag key={t} team={t} note={formatPercent(teamShares![t])} />)
+                      : <span className="history-empty">No predictions</span>
+                    : top.length > 0
                     ? top.map((s) => {
                         const c = byId.get(s.contestantId) as Contestant;
                         return (
@@ -126,10 +164,13 @@ const PredictionInsights = ({ currSeason, currShow, insights, loadingFlag }: Pre
                       })
                     : <span className="history-empty">{noElimination ? "No elimination" : "Results pending"}</span>}
                 </div>
+                {winningTeam && <span className="history-winner">Winners: the {formatTeam(winningTeam)}</span>}
               </div>
               <div className="history-section">
-                <span className="history-label">{ep.isFinale ? "Predicted final order" : "Top predicted"}</span>
-                {agg ? (
+                <span className="history-label">{teamFinale ? "Predicted winning team" : ep.isFinale ? "Predicted final order" : "Top predicted"}</span>
+                {teamFinale ? (
+                  teamShares ? <TeamShareBar shares={teamShares} /> : <span className="history-empty">No predictions</span>
+                ) : agg ? (
                   <>
                     {renderBars(ep, agg, TOP_COUNT)}
                     {standings.length > TOP_COUNT && (

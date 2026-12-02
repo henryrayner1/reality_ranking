@@ -125,6 +125,24 @@ describe("Predictions", () => {
     expect(await screen.findByText(/It's the finale!/)).toBeInTheDocument();
   });
 
+  it("asks a Traitors show's finale for the winning team and saves it", async () => {
+    const user = userEvent.setup();
+    const shows = makeShows({ format: "TRAITORS" }, [
+      { id: "e9", episodeNumber: 9, seasonId: "se1", airDate: future(), isFinale: true, eliminations: [] },
+    ]);
+    shows[0].seasons[0].contestants = [
+      { id: "a", name: "Alice Smith", seasonId: "se1", team: "FAITHFUL" } as any,
+      { id: "b", name: "Bob Jones", seasonId: "se1", team: "TRAITOR" } as any,
+    ];
+    vi.spyOn(util, "getShows").mockResolvedValue(shows as any);
+    const save = vi.spyOn(util, "savePrediction").mockResolvedValue({ id: "p", episodeId: "e9", contestantIds: [], team: "TRAITOR", updatedAt: "x" });
+    renderPage();
+    expect(await screen.findByText("It's the finale! Will the Faithfuls or the Traitors win?")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Traitors/ }));
+    await user.click(screen.getByRole("button", { name: "Submit Prediction" }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith("e9", [], "TRAITOR"));
+  });
+
   it("explains that daily shows aren't supported", async () => {
     vi.spyOn(util, "getShows").mockResolvedValue(makeShows({ rankingMode: "DAILY" }) as any);
     renderPage();

@@ -6,6 +6,7 @@ import ShowSelect from "../../ShowSelect/ShowSelect";
 import PageLoading from "../../PageLoading/PageLoading";
 import EliminationPicker from "../EliminationPicker/EliminationPicker";
 import FinalePredictor from "../FinalePredictor/FinalePredictor";
+import TeamPredictor from "../TeamPredictor/TeamPredictor";
 import PredictionHistory from "../PredictionHistory/PredictionHistory";
 import { predictionsQueryKey, usePredictions, useShows, useShowTree } from "../../../hooks/queries";
 import { slugifyShowName } from "../../../utils/slug";
@@ -17,7 +18,7 @@ import {
   getRemainingContestantIds,
   getSeasonEliminations,
 } from "../../../utils/predictions";
-import type { Prediction } from "../../../utils/Constants";
+import { ShowFormats, type Prediction, type Team } from "../../../utils/Constants";
 import type { RootState } from "../../../redux/store";
 import "./Predictions.css";
 
@@ -54,8 +55,8 @@ const Predictions = () => {
   );
 
   const save = useMutation({
-    mutationFn: ({ episodeId, contestantIds }: { episodeId: string; contestantIds: string[] }) =>
-      savePrediction(episodeId, contestantIds),
+    mutationFn: ({ episodeId, contestantIds, team }: { episodeId: string; contestantIds: string[]; team?: Team }) =>
+      team ? savePrediction(episodeId, contestantIds, team) : savePrediction(episodeId, contestantIds),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: predictionsQueryKey(currSeason?.id, user?.id) }),
   });
 
@@ -127,6 +128,24 @@ const Predictions = () => {
     };
     // Keyed on the saved prediction so a successful save re-seeds the form.
     const key = `${nextEpisode.id}:${saved?.updatedAt ?? "new"}`;
+    // The Traitors' finale: pick the winning team rather than an order. A
+    // placement order saved before the show became a Traitors show doesn't
+    // count as a team pick.
+    if (nextEpisode.isFinale && currShow?.format === ShowFormats.TRAITORS) {
+      return (
+        <>
+          {heading}
+          <TeamPredictor
+            key={key}
+            {...shared}
+            hasSaved={!!saved?.team}
+            episodeNumber={nextEpisode.episodeNumber}
+            initialTeam={saved?.team ?? null}
+            onSubmit={(team) => save.mutate({ episodeId: nextEpisode.id, contestantIds: [], team })}
+          />
+        </>
+      );
+    }
     return (
       <>
         {heading}

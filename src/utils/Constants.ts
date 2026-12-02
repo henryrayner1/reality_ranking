@@ -38,6 +38,9 @@ export interface Prediction {
   id: string;
   episodeId: string;
   contestantIds: string[];
+  // The Traitors' finale only: the team predicted to win (contestantIds is
+  // then empty).
+  team?: Team | null;
   updatedAt: string;
 }
 
@@ -232,6 +235,9 @@ export interface PredictionInsightsEpisode {
   // Finale only: contestantId -> how many predictions put them at each
   // placement (index 0 = winner, 1 = 2nd, ...).
   placementVotes?: Record<string, number[]>;
+  // Traitors finale only: how many predicted each team to win (votes and
+  // placementVotes are then empty).
+  teamVotes?: Record<Team, number>;
 }
 
 export interface InsightsResponse {
