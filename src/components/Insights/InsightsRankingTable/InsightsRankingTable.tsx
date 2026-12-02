@@ -171,6 +171,7 @@ const InsightsRankingTable = (props: InsightsRankingTableProps) => {
     ...insights.episodes.map((episode) => ({ ...episode, isFinaleOnly: false })),
     ...[...finaleOnlyEpisodes].map(([episodeId, episodeNumber]) => ({ episodeId, episodeNumber, isBackfilled: false, isFinaleOnly: true, contestantAverages: [] })),
   ].sort((a, b) => a.episodeNumber - b.episodeNumber);
+  const latestEpisodeNumber = sortedEpisodes[sortedEpisodes.length - 1]?.episodeNumber;
 
   if (sortedEpisodes.length === 0) {
     return (
@@ -306,6 +307,7 @@ const InsightsRankingTable = (props: InsightsRankingTableProps) => {
                       placement={episode.placements.get(contestantId)}
                       season={currSeason}
                       show={currShow}
+                      episodeNumber={episode.episodeNumber}
                     />
                   )}
                 </div>
@@ -336,6 +338,8 @@ const InsightsRankingTable = (props: InsightsRankingTableProps) => {
                   isEliminated={eliminationByContestant.has(contestantId) && eliminationByContestant.get(contestantId)?.placement == null}
                   season={currSeason}
                   show={currShow}
+                  // Their team as of the latest episode shown.
+                  episodeNumber={latestEpisodeNumber}
                 />
               )}
             </div>

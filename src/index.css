@@ -346,6 +346,31 @@ body {
   text-align: center;
   z-index: 1;
 }
+/* The Traitors: a small dagger on a Traitor's ContestantIcon (Ranking and
+   Insights grids, so kept here). Bottom-right, just above the name strip,
+   so it never collides with the placement/"Pending" label along the top.
+   It stays red on an eliminated (greyscale) icon: having been a Traitor is
+   still worth seeing. */
+.traitor-badge {
+  position: absolute;
+  right: 1px;
+  bottom: calc(0.6rem + 1px);
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--team-traitor);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 3;
+}
+.traitor-badge svg {
+  width: 9px;
+  height: 9px;
+  fill: #ffffff;
+}
 /* Still in a finale whose result hasn't been logged yet (Ranking page's
    finale column, see isFinaleResultsPending): a dashed accent border and a
    "Pending" label in the same spot as a placement label. */
