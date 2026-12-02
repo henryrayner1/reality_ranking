@@ -8,7 +8,8 @@ import { ShowFormats, type Contestant, type Episode, type PredictionInsightsEpis
 import {
   formatPercent,
   formatTeam,
-  getAiredEpisodes,
+  getHistoryEpisodes,
+  getOriginalTraitorIds,
   getEpisodeEliminations,
   getFinaleStandings,
   getPredictionStandings,
@@ -109,10 +110,14 @@ const PredictionInsights = ({ currSeason, currShow, insights, loadingFlag }: Pre
   return (
     <section className="insights-predictions-card prediction-history-card">
       <ul className="prediction-history">
-        {getAiredEpisodes(currSeason).map((ep) => {
+        {getHistoryEpisodes(currSeason, currShow).map((ep) => {
           const agg = aggByEpisode.get(ep.id);
           const standings = agg ? standingsFor(ep, agg) : [];
-          const top = standings.filter((s) => s.rank === 1 && s.votes > 0);
+          // Pre-season Traitor picks: everyone picks several, so show as many
+          // of the most-picked as there are picks (ties included).
+          const pickCount = ep.isPreSeason ? Math.max(1, ep.eliminationCount ?? 1) : 1;
+          const top = standings.filter((s) => s.rank <= pickCount && s.votes > 0);
+          const originalTraitors = ep.isPreSeason ? getOriginalTraitorIds(currSeason) : null;
           const actual = getEpisodeEliminations(ep);
           const actualSorted = [...actual].sort((a, b) => (a.placement ?? Infinity) - (b.placement ?? Infinity));
           const noElimination = actual.length === 0 && ep.eliminationCount === 0 && !ep.isFinale;
@@ -127,12 +132,12 @@ const PredictionInsights = ({ currSeason, currShow, insights, loadingFlag }: Pre
           return (
             <li key={ep.id} className="history-row insights-prediction-row">
               <div className="history-heading">
-                Episode {ep.episodeNumber}
+                {ep.isPreSeason ? "Pre-season" : `Episode ${ep.episodeNumber}`}
                 {ep.isFinale && <span className="history-finale-badge">Finale</span>}
                 {agg && <span className="insights-prediction-count">{agg.predictorCount} {agg.predictorCount === 1 ? "prediction" : "predictions"}</span>}
               </div>
               <div className="history-section">
-                <span className="history-label">Most predicted to {verb}</span>
+                <span className="history-label">{ep.isPreSeason ? "Most predicted Traitors" : `Most predicted to ${verb}`}</span>
                 <div className="history-people">
                   {teamFinale
                     ? topTeams.length > 0
@@ -151,9 +156,17 @@ const PredictionInsights = ({ currSeason, currShow, insights, loadingFlag }: Pre
                 </div>
               </div>
               <div className="history-section">
-                <span className="history-label">{ep.isFinale ? "Final results" : "Eliminated"}</span>
+                <span className="history-label">{ep.isPreSeason ? "Traitors" : ep.isFinale ? "Final results" : "Eliminated"}</span>
                 <div className="history-people">
-                  {actual.length > 0
+                  {ep.isPreSeason
+                    ? originalTraitors
+                      ? currSeason.contestants.filter((c) => originalTraitors.has(c.id)).map((c) => (
+                          <div key={c.id} className="prediction-chip history-person">
+                            <ContestantChip contestant={c} season={currSeason} show={show} />
+                          </div>
+                        ))
+                      : <span className="history-empty">Not revealed yet</span>
+                    : actual.length > 0
                     ? actualSorted.map((a) => {
                         const c = byId.get(a.contestantId);
                         return c ? (
@@ -189,7 +202,9 @@ const PredictionInsights = ({ currSeason, currShow, insights, loadingFlag }: Pre
       </ul>
       {viewAllEpisode && viewAllAgg && (
         <AdminUI.Modal
-          title={`Episode ${viewAllEpisode.episodeNumber}: ${viewAllEpisode.isFinale ? "predicted final order" : "predicted to go home"}`}
+          title={viewAllEpisode.isPreSeason
+            ? "Pre-season: predicted Traitors"
+            : `Episode ${viewAllEpisode.episodeNumber}: ${viewAllEpisode.isFinale ? "predicted final order" : "predicted to go home"}`}
           onClose={() => setViewAllEpisodeId(null)}
           size="lg"
         >

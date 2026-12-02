@@ -1,6 +1,6 @@
 import type { Contestant, Episode, EliminationEntry, PredictionInsightsEpisode, Season, Team } from "./Constants";
 import { getTeamAsOf } from "./util";
-import { isSeasonEnded } from "./episodeRankability";
+import { isPreSeasonOpen, isSeasonEnded } from "./episodeRankability";
 
 // Kept in sync by hand with backend/src/utils/predictions.ts. If the two
 // drift, the page offers a prediction the server then rejects (or hides one
@@ -25,6 +25,23 @@ export const isPredictionOpen = (
   if (isSeasonEnded(season, now)) return false;
   return !!episode.isFinale || (episode.eliminationCount ?? 1) > 0;
 };
+
+// The Traitors: the pre-season "Who are the Traitors?" prediction is made on
+// the season's pre-season Episode row (episodeNumber 0), whose
+// eliminationCount is how many Traitors to pick. It's open while pre-season
+// ranking is (from the season's startDate until the first episode airs).
+export const isTraitorPicksOpen = (
+  episode: Pick<Episode, "isPreSeason" | "eliminationCount">,
+  season: Parameters<typeof isPreSeasonOpen>[0] & { endDate?: string | null },
+  show: { format?: string; rankingMode?: string } | null | undefined,
+  now: number = Date.now()
+): boolean =>
+  show?.format === "TRAITORS" &&
+  show.rankingMode !== "DAILY" &&
+  !!episode.isPreSeason &&
+  (episode.eliminationCount ?? 1) > 0 &&
+  isPreSeasonOpen(season, now) &&
+  !isSeasonEnded(season, now);
 
 // Contestants still in the competition going into `episodeNumber`: everyone
 // on the roster without an elimination on an earlier episode.
@@ -178,7 +195,9 @@ export const getPredictionRanksFor = (
 ): Map<number, number> => {
   const ranks = new Map<number, number>();
   for (const agg of insights) {
-    if (agg.predictorCount === 0 || agg.isFinale) continue;
+    // The finale ranks who wins and pre-season picks Traitors, so neither is
+    // a "predicted to go home" rank.
+    if (agg.predictorCount === 0 || agg.isFinale || agg.episodeNumber === 0) continue;
     const standing = getPredictionStandings(agg, getRemainingContestants(season, agg.episodeNumber))
       .find((s) => s.contestantId === contestantId);
     if (standing) ranks.set(agg.episodeNumber, standing.rank);
@@ -239,4 +258,30 @@ export const getWinningTeam = (episode: Episode, season: Season): Team | null =>
 export const getTeamShares = (agg: Pick<PredictionInsightsEpisode, "predictorCount" | "teamVotes">): Record<Team, number> => {
   const share = (n: number) => (agg.predictorCount > 0 ? n / agg.predictorCount : 0);
   return { FAITHFUL: share(agg.teamVotes?.FAITHFUL ?? 0), TRAITOR: share(agg.teamVotes?.TRAITOR ?? 0) };
+};
+
+// The Traitors: the season's pre-season row, if it has one.
+export const getPreSeasonEpisode = (season: Season): Episode | null =>
+  (season.episodes ?? []).find((e) => e.isPreSeason) ?? null;
+
+// The Traitors: who started the game as a Traitor (recruits don't count).
+// Null until an admin has set any contestant's team, i.e. not revealed yet.
+export const getOriginalTraitorIds = (season: Season): Set<string> | null => {
+  if (!season.contestants.some((c) => c.team)) return null;
+  return new Set(season.contestants.filter((c) => c.team === "TRAITOR" && !c.recruitedEpisodeId).map((c) => c.id));
+};
+
+// Episodes for a Past episodes list, newest first: every aired episode, plus
+// (on a Traitors show) the pre-season Traitor picks once they've closed,
+// listed last since they came first.
+export const getHistoryEpisodes = (
+  season: Season,
+  show: { format?: string } | null | undefined,
+  now: number = Date.now()
+): Episode[] => {
+  const aired = getAiredEpisodes(season, now);
+  const pre = getPreSeasonEpisode(season);
+  const showPre = show?.format === "TRAITORS" && !!pre && !!season.startDate && !isPreSeasonOpen(season, now)
+    && new Date(season.startDate).getTime() <= now;
+  return showPre && pre ? [...aired, pre] : aired;
 };

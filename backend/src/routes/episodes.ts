@@ -98,16 +98,23 @@ export default function episodesRouter(prisma: PrismaClient) {
   });
 
   // Sets how many contestants leave in an episode (0 = no elimination), which
-  // is how many picks a prediction for it must have.
+  // is how many picks a prediction for it must have. On a Traitors show's
+  // pre-season row it's instead how many Traitors users pick pre-season.
   router.patch("/:id/eliminationCount", requireAdmin(prisma), async (req, res) => {
     const { id } = req.params;
     const count = req.body.eliminationCount;
     if (!Number.isInteger(count) || count < 0 || count > 20) {
       return res.status(400).json({ error: "eliminationCount must be a whole number from 0 to 20" });
     }
-    const episode = await prisma.episode.findUnique({ where: { id }, select: { isPreSeason: true } });
+    const episode = await prisma.episode.findUnique({
+      where: { id },
+      select: { isPreSeason: true, season: { select: { show: { select: { format: true } } } } },
+    });
     if (!episode) return res.status(404).json({ error: "Episode not found" });
-    if (episode.isPreSeason) return res.status(400).json({ error: "The pre-season has no eliminations" });
+    if (episode.isPreSeason) {
+      if (episode.season.show.format !== "TRAITORS") return res.status(400).json({ error: "The pre-season has no eliminations" });
+      if (count < 1) return res.status(400).json({ error: "Users must pick at least 1 Traitor" });
+    }
     const updated = await prisma.episode.update({ where: { id }, data: { eliminationCount: count } });
     res.json(updated);
   });

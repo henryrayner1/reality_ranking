@@ -335,6 +335,28 @@ describe("RankingComponent2", () => {
       expect(screen.getByTestId("active-1")).toHaveTextContent("inactive");
     });
 
+    it("has no Winner column on a Traitors show, saying why", async () => {
+      vi.spyOn(queries, "useShowTree").mockReturnValue({
+        data: { ...showTree, format: "TRAITORS", seasons: [{ ...season, startDate: "2020-01-01T00:00:00.000Z", episodes: [preSeasonEpisode, upcomingEpisode1] }] },
+        isLoading: false,
+      } as any);
+      const user = userEvent.setup();
+      renderPage();
+      // Favorite keeps it.
+      expect(screen.getByTestId("active-0")).toBeInTheDocument();
+      await user.click(screen.getByText("Winner"));
+      expect(screen.queryByTestId("active-0")).not.toBeInTheDocument();
+      expect(screen.getByText("Winner rankings open once the season starts and the Traitors are revealed.")).toBeInTheDocument();
+    });
+
+    it("keeps the Winner column on other shows", async () => {
+      withSeason({ startDate: "2020-01-01T00:00:00.000Z", episodes: [preSeasonEpisode, upcomingEpisode1] });
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(screen.getByText("Winner"));
+      expect(screen.getByTestId("active-0")).toBeInTheDocument();
+    });
+
     it("isn't shown before its start date, or without one", () => {
       withSeason({ startDate: "2999-01-01T00:00:00.000Z", episodes: [preSeasonEpisode, upcomingEpisode1] });
       const { unmount } = renderPage();

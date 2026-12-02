@@ -115,4 +115,25 @@ describe("PredictionInsights", () => {
     expect(within(row).getByText("Winners: the Faithfuls")).toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "View all" })).not.toBeInTheDocument();
   });
+
+  it("shows the Traitors' pre-season picks once pre-season has closed", () => {
+    const traitorsSeason = {
+      ...season,
+      startDate: past(30),
+      contestants: contestants.map((c) => ({ ...c, team: c.id === "a" || c.id === "b" ? "TRAITOR" : "FAITHFUL" })),
+      episodes: [{ id: "pre", episodeNumber: 0, seasonId: "se1", isPreSeason: true, eliminationCount: 2, eliminations: [] }, ...(season.episodes ?? [])],
+    } as unknown as Season;
+    const data: PredictionInsightsEpisode[] = [
+      { episodeId: "pre", episodeNumber: 0, isFinale: false, isPreSeason: true, predictorCount: 4, votes: { a: 3, c: 3, d: 1, b: 1 } },
+    ];
+    render(<PredictionInsights currSeason={traitorsSeason} currShow={{ ...show, format: "TRAITORS" }} insights={data} loadingFlag={false} />);
+    const row = rowFor("Pre-season");
+    const most = within(row).getByText("Most predicted Traitors").parentElement as HTMLElement;
+    expect(within(most).getByText("Ann")).toBeInTheDocument();
+    expect(within(most).getByText("Cal")).toBeInTheDocument();
+    expect(within(most).queryByText("Dee")).not.toBeInTheDocument();
+    const actual = within(row).getByText("Traitors").parentElement as HTMLElement;
+    expect(within(actual).getByText("Ann")).toBeInTheDocument();
+    expect(within(actual).getByText("Bea")).toBeInTheDocument();
+  });
 });

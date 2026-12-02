@@ -1,5 +1,8 @@
 import {
   formatNameList,
+  getHistoryEpisodes,
+  getOriginalTraitorIds,
+  isTraitorPicksOpen,
   getTeamShares,
   getWinningTeam,
   getPredictedPlacementFor,
@@ -248,5 +251,45 @@ describe("The Traitors' finale", () => {
     const finale = finaleWith([]);
     const agg = { episodeId: "e9", episodeNumber: 9, isFinale: true, predictorCount: 2, votes: {}, teamVotes: { FAITHFUL: 2, TRAITOR: 0 } };
     expect(getPredictedPlacementFor("a", seasonWith(finale), [agg])).toBeNull();
+  });
+});
+
+describe("The Traitors' pre-season picks", () => {
+  const now = Date.parse("2030-06-01T00:00:00Z");
+  const pre = { id: "pre", episodeNumber: 0, seasonId: "s", isPreSeason: true, eliminationCount: 3 } as Episode;
+  const ep1 = (airDate: string) => ({ id: "e1", episodeNumber: 1, seasonId: "s", airDate }) as Episode;
+  const traitors = { format: "TRAITORS", rankingMode: "EPISODE" };
+  const seasonWith = (startDate: string | null, firstAir: string) =>
+    ({ id: "s", showId: "x", seasonNumber: 1, contestants: [], startDate, episodes: [pre, ep1(firstAir)] }) as unknown as Season;
+
+  it("is open from the start date until the first episode airs, on Traitors shows only", () => {
+    const open = seasonWith("2030-05-01T00:00:00Z", "2030-07-01T00:00:00Z");
+    expect(isTraitorPicksOpen(pre, open, traitors, now)).toBe(true);
+    expect(isTraitorPicksOpen(pre, open, { format: "STANDARD", rankingMode: "EPISODE" }, now)).toBe(false);
+    expect(isTraitorPicksOpen(pre, seasonWith("2030-05-01T00:00:00Z", "2030-05-20T00:00:00Z"), traitors, now)).toBe(false);
+    expect(isTraitorPicksOpen(pre, seasonWith("2030-07-01T00:00:00Z", "2030-08-01T00:00:00Z"), traitors, now)).toBe(false);
+    expect(isTraitorPicksOpen(pre, seasonWith(null, "2030-07-01T00:00:00Z"), traitors, now)).toBe(false);
+  });
+
+  it("lists the closed pre-season picks last in the history, on Traitors shows only", () => {
+    const closed = seasonWith("2030-05-01T00:00:00Z", "2030-05-20T00:00:00Z");
+    expect(getHistoryEpisodes(closed, traitors, now).map((e) => e.id)).toEqual(["e1", "pre"]);
+    expect(getHistoryEpisodes(closed, { format: "STANDARD" }, now).map((e) => e.id)).toEqual(["e1"]);
+    const open = seasonWith("2030-05-01T00:00:00Z", "2030-07-01T00:00:00Z");
+    expect(getHistoryEpisodes(open, traitors, now).map((e) => e.id)).toEqual([]);
+  });
+
+  it("finds the original Traitors once any team is set", () => {
+    const base = { id: "s", showId: "x", seasonNumber: 1 } as Season;
+    expect(getOriginalTraitorIds({ ...base, contestants: [{ id: "a", name: "A", seasonId: "s" }] })).toBeNull();
+    const ids = getOriginalTraitorIds({
+      ...base,
+      contestants: [
+        { id: "a", name: "A", seasonId: "s", team: "TRAITOR" },
+        { id: "r", name: "R", seasonId: "s", team: "TRAITOR", recruitedEpisodeId: "e3" },
+        { id: "f", name: "F", seasonId: "s", team: "FAITHFUL" },
+      ],
+    });
+    expect([...(ids ?? [])]).toEqual(["a"]);
   });
 });

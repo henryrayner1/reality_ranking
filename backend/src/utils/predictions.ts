@@ -1,4 +1,4 @@
-import { isSeasonEnded } from "./episodeRankability.js";
+import { isPreSeasonOpen, isSeasonEnded } from "./episodeRankability.js";
 
 // Kept in sync by hand with src/utils/predictions.ts on the frontend. If the
 // two drift, the page offers a prediction the server then rejects (or hides
@@ -28,6 +28,23 @@ export const isPredictionOpen = (
   if (isSeasonEnded(season, now)) return false;
   return !!episode.isFinale || (episode.eliminationCount ?? 1) > 0;
 };
+
+// The Traitors: the pre-season "Who are the Traitors?" prediction is made on
+// the season's pre-season Episode row (episodeNumber 0), whose
+// eliminationCount is how many Traitors to pick. It's open while pre-season
+// ranking is (from the season's startDate until the first episode airs).
+export const isTraitorPicksOpen = (
+  episode: { isPreSeason?: boolean; eliminationCount?: number },
+  season: Parameters<typeof isPreSeasonOpen>[0] & { endDate?: Date | string | null },
+  show: { format: string; rankingMode: "EPISODE" | "DAILY" },
+  now: number = Date.now()
+): boolean =>
+  show.format === "TRAITORS" &&
+  show.rankingMode !== "DAILY" &&
+  !!episode.isPreSeason &&
+  (episode.eliminationCount ?? 1) > 0 &&
+  isPreSeasonOpen(season, now) &&
+  !isSeasonEnded(season, now);
 
 // Contestants still in the competition going into `episodeNumber`: everyone
 // on the roster without an elimination on an earlier episode.

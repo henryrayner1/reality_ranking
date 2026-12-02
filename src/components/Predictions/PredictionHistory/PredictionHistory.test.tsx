@@ -87,4 +87,37 @@ describe("PredictionHistory", () => {
       expect(within(rowFor("Episode 4")).getByText("No prediction")).toBeInTheDocument();
     });
   });
+
+  describe("The Traitors' pre-season picks", () => {
+    const pre = [{ id: "pre", episodeNumber: 0, seasonId: "se1", isPreSeason: true, eliminations: [] }] as unknown as Episode[];
+    const picks = new Map<string, Prediction>([["pre", { id: "p", episodeId: "pre", contestantIds: ["a", "c"], updatedAt: "" }]]);
+    const show = { id: "s1", name: "The Traitors", format: "TRAITORS" as const };
+
+    it("marks each pick against the original Traitors (recruits don't count)", () => {
+      const revealed = {
+        ...season,
+        contestants: [
+          { ...contestants[0], team: "TRAITOR" },
+          { ...contestants[1], team: "FAITHFUL" },
+          { ...contestants[2], team: "TRAITOR", recruitedEpisodeId: "e3" },
+        ],
+      } as Season;
+      render(<PredictionHistory episodes={pre} predictionsByEpisode={picks} season={revealed} show={show} loggedIn />);
+      const row = rowFor("Pre-season");
+      expect(within(row).getByText("Your Traitor picks")).toBeInTheDocument();
+      expect(within(row).getByLabelText("Correct")).toBeInTheDocument();
+      expect(within(row).getByLabelText("Wrong")).toBeInTheDocument();
+      const traitors = within(row).getByText("Traitors").parentElement as HTMLElement;
+      expect(within(traitors).getByText("Alice")).toBeInTheDocument();
+      expect(within(traitors).queryByText("Cara")).not.toBeInTheDocument();
+    });
+
+    it("has no marks until the teams are set", () => {
+      render(<PredictionHistory episodes={pre} predictionsByEpisode={picks} season={season} show={show} loggedIn />);
+      const row = rowFor("Pre-season");
+      expect(within(row).getByText("Not revealed yet")).toBeInTheDocument();
+      expect(within(row).queryByLabelText("Correct")).not.toBeInTheDocument();
+      expect(within(row).queryByLabelText("Wrong")).not.toBeInTheDocument();
+    });
+  });
 });

@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { addSeason, changeCurrentSeason, deleteSeason, updateSeasonEndDate, updateSeasonPremiereDate, updateSeasonStartDate } from "../../../utils/util";
+import { addSeason, changeCurrentSeason, deleteSeason, setEpisodeEliminationCount, updateSeasonEndDate, updateSeasonPremiereDate, updateSeasonStartDate } from "../../../utils/util";
 import { useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
-import { RankingModes, type Season } from "../../../utils/Constants";
+import { RankingModes, ShowFormats, type Season } from "../../../utils/Constants";
 import * as AdminUI from "../../../utils/AdminComponents";
 import { showsQueryKey, useSeasons, useShows } from "../../../hooks/queries";
 import { dayKeyToEasternMidnightMs, getFirstAirMs, isPreSeasonOpen, isSeasonEnded } from "../../../utils/episodeRankability";
@@ -119,6 +119,16 @@ const AdminSeasons = ({ showId, seasonId }: AdminSeasonsProps) => {
 
   const isDaily = currShow?.rankingMode === RankingModes.DAILY;
 
+  // The Traitors: how many Traitors users pick pre-season, stored as the
+  // pre-season row's eliminationCount (the row exists once a pre-season
+  // start date has been saved).
+  const preSeasonEpisode = currSeason?.episodes?.find(e => e.isPreSeason);
+  const showTraitorPicks = currShow?.format === ShowFormats.TRAITORS && !isDaily && !!currSeason?.startDate && !!preSeasonEpisode;
+  const setTraitorCount = useMutation({
+    mutationFn: ({ episodeId, count }: { episodeId: string; count: number }) => setEpisodeEliminationCount(episodeId, count),
+    onSuccess: () => qc.invalidateQueries({ queryKey: showsQueryKey() }),
+  });
+
   const statusBadge = (season: Season) => isSeasonEnded(season)
     ? <AdminUI.Badge label="Ended" variant="red" />
     : <AdminUI.Badge label={isCurrent(season) ? 'Airing' : 'Not current'} variant={isCurrent(season) ? 'purple' : 'gray'} />;
@@ -210,6 +220,24 @@ const AdminSeasons = ({ showId, seasonId }: AdminSeasonsProps) => {
               )}
               {updateStartDate.isError && <AdminUI.ErrorMsg />}
             </AdminUI.SettingRow>
+            {showTraitorPicks && preSeasonEpisode && (
+              <AdminUI.SettingRow
+                label="Traitors to pick"
+                hint="Pre-season, users predict who the Traitors are by picking this many contestants."
+              >
+                <div className="w-[5rem]">
+                  <AdminUI.Select
+                    aria-label="Traitors to pick"
+                    value={preSeasonEpisode.eliminationCount ?? 1}
+                    disabled={setTraitorCount.isPending}
+                    onChange={e => setTraitorCount.mutate({ episodeId: preSeasonEpisode.id, count: Number(e.target.value) })}
+                  >
+                    {[1, 2, 3, 4, 5, 6].map(n => <option key={n} value={n}>{n}</option>)}
+                  </AdminUI.Select>
+                </div>
+                {setTraitorCount.isError && <AdminUI.ErrorMsg />}
+              </AdminUI.SettingRow>
+            )}
             <AdminUI.SettingRow
               label="Ends"
               hint={currSeason.endDate

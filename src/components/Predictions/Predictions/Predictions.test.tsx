@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "../../../test/renderWithProviders";
 import Predictions from "./Predictions";
@@ -141,6 +141,38 @@ describe("Predictions", () => {
     await user.click(screen.getByRole("button", { name: /Traitors/ }));
     await user.click(screen.getByRole("button", { name: "Submit Prediction" }));
     await waitFor(() => expect(save).toHaveBeenCalledWith("e9", [], "TRAITOR"));
+  });
+
+  it("adds a pre-season Traitor picks card above episode 1 on a Traitors show", async () => {
+    const user = userEvent.setup();
+    const shows = makeShows({ format: "TRAITORS" }, [
+      { id: "pre", episodeNumber: 0, seasonId: "se1", isPreSeason: true, eliminationCount: 1, eliminations: [] },
+      { id: "e1", episodeNumber: 1, seasonId: "se1", airDate: future(), eliminationCount: 1, eliminations: [] },
+    ]);
+    (shows[0].seasons[0] as any).startDate = past();
+    vi.spyOn(util, "getShows").mockResolvedValue(shows as any);
+    const save = vi.spyOn(util, "savePrediction").mockResolvedValue({ id: "p", episodeId: "pre", contestantIds: ["b"], updatedAt: "x" });
+    renderPage();
+    expect(await screen.findByText("Pre-season: who are the Traitors?")).toBeInTheDocument();
+    // Episode 1 can still be predicted at the same time.
+    expect(screen.getByText("Episode 1")).toBeInTheDocument();
+    const preCard = screen.getByText("Pre-season: who are the Traitors?").closest("section") as HTMLElement;
+    expect(within(preCard).getByText("Who's the Traitor? Pick one contestant.")).toBeInTheDocument();
+    await user.click(within(preCard).getByRole("button", { name: "Bob Jones" }));
+    await user.click(within(preCard).getByRole("button", { name: "Submit Prediction" }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith("pre", ["b"]));
+  });
+
+  it("has no pre-season card on other shows", async () => {
+    const shows = makeShows({}, [
+      { id: "pre", episodeNumber: 0, seasonId: "se1", isPreSeason: true, eliminationCount: 1, eliminations: [] },
+      { id: "e1", episodeNumber: 1, seasonId: "se1", airDate: future(), eliminationCount: 1, eliminations: [] },
+    ]);
+    (shows[0].seasons[0] as any).startDate = past();
+    vi.spyOn(util, "getShows").mockResolvedValue(shows as any);
+    renderPage();
+    expect(await screen.findByText("Episode 1")).toBeInTheDocument();
+    expect(screen.queryByText("Pre-season: who are the Traitors?")).not.toBeInTheDocument();
   });
 
   it("explains that daily shows aren't supported", async () => {

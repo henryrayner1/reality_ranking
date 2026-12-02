@@ -27,6 +27,14 @@ const getRankedPositions = (contestantIds: string[], type: RankType, leavingIds:
   }));
 };
 
+// The Traitors: nobody knows the teams before the season starts, so there's
+// no pre-season Winner ranking (Favorite is still allowed).
+const TRAITORS_PRE_SEASON_WINNER_ERROR = "Winner rankings open once the season starts, when the Traitors are revealed";
+const isTraitorsPreSeasonWinner = (
+  episode: { isPreSeason: boolean; season: { show: { format: string } } },
+  type: string
+) => episode.isPreSeason && type === "WINNER" && episode.season.show.format === "TRAITORS";
+
 export default function rankingsRouter(prisma: PrismaClient) {
   const router = Router();
 
@@ -219,7 +227,7 @@ export default function rankingsRouter(prisma: PrismaClient) {
 
     const episode = await prisma.episode.findUnique({
       where: { id: body.episodeId },
-      select: { airDate: true, dayKey: true, isBackfilled: true, isPreSeason: true, episodeNumber: true, seasonId: true, season: { select: { endDate: true, startDate: true, premiereDate: true, episodes: { select: { airDate: true, isPreSeason: true } }, show: { select: { rankingMode: true } } } } },
+      select: { airDate: true, dayKey: true, isBackfilled: true, isPreSeason: true, episodeNumber: true, seasonId: true, season: { select: { endDate: true, startDate: true, premiereDate: true, episodes: { select: { airDate: true, isPreSeason: true } }, show: { select: { rankingMode: true, format: true } } } } },
     });
     if (!episode) {
       return res.status(404).json({ error: "Episode not found" });
@@ -233,6 +241,9 @@ export default function rankingsRouter(prisma: PrismaClient) {
     }
     if (episode.isBackfilled) {
       return res.status(403).json({ error: "This day was auto-filled to keep the timeline continuous and can't be ranked" });
+    }
+    if (isTraitorsPreSeasonWinner(episode, body.type)) {
+      return res.status(403).json({ error: TRAITORS_PRE_SEASON_WINNER_ERROR });
     }
     if (isSeasonEnded(episode.season)) {
       return res.status(403).json({ error: "This season has ended — rankings are closed" });
@@ -303,7 +314,7 @@ export default function rankingsRouter(prisma: PrismaClient) {
     const episodeIds = [...new Set(rankingRows.map((r) => r.episodeId))];
     const episodes = await prisma.episode.findMany({
       where: { id: { in: episodeIds } },
-      select: { id: true, airDate: true, dayKey: true, isBackfilled: true, isPreSeason: true, episodeNumber: true, seasonId: true, season: { select: { endDate: true, startDate: true, premiereDate: true, episodes: { select: { airDate: true, isPreSeason: true } }, show: { select: { rankingMode: true } } } } },
+      select: { id: true, airDate: true, dayKey: true, isBackfilled: true, isPreSeason: true, episodeNumber: true, seasonId: true, season: { select: { endDate: true, startDate: true, premiereDate: true, episodes: { select: { airDate: true, isPreSeason: true } }, show: { select: { rankingMode: true, format: true } } } } },
     });
     const episodeById = new Map(episodes.map((e) => [e.id, e]));
     const notRankable = rankingRows.some((r) => {
@@ -315,6 +326,9 @@ export default function rankingsRouter(prisma: PrismaClient) {
     });
     if (notRankable) {
       return res.status(403).json({ error: "One or more episodes are not yet open for ranking" });
+    }
+    if (rankingRows.some((r) => isTraitorsPreSeasonWinner(episodeById.get(r.episodeId)!, r.type))) {
+      return res.status(403).json({ error: TRAITORS_PRE_SEASON_WINNER_ERROR });
     }
     if (episodes.some((e) => isSeasonEnded(e.season))) {
       return res.status(403).json({ error: "This season has ended — rankings are closed" });
