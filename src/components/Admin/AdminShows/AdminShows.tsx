@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { addShow, deleteShow, getPredictionName, updateShowDisplayFullName, updateShowRankingMode } from "../../../utils/util";
+import { addShow, deleteShow, getPredictionName, updateShowDisplayFullName, updateShowFormat, updateShowRankingMode } from "../../../utils/util";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { RankingModes, type RankingMode, type Show } from "../../../utils/Constants";
+import { RankingModes, ShowFormats, type RankingMode, type Show, type ShowFormat } from "../../../utils/Constants";
 import * as AdminUI from "../../../utils/AdminComponents";
 import { showsQueryKey, useShows } from "../../../hooks/queries";
 import { slugifyShowName } from "../../../utils/slug";
@@ -24,6 +24,10 @@ const NAME_OPTIONS = [
     { value: 'first', label: 'First name' },
     { value: 'full', label: 'Full name' },
 ] as const;
+const FORMAT_OPTIONS = [
+    { value: ShowFormats.STANDARD, label: 'Standard' },
+    { value: ShowFormats.TRAITORS, label: 'The Traitors' },
+];
 // Used for the "Prediction names" example when the current season has no
 // contestant whose full name differs from their first name.
 const EXAMPLE_CONTESTANT = { name: 'Moh Dafok' };
@@ -89,6 +93,16 @@ const AdminShows = ({ showId }: AdminShowsProps) => {
         mutationFn: ({ showId, displayFullName }: { showId: string; displayFullName: boolean }) => updateShowDisplayFullName(showId, displayFullName),
         onSuccess: (_data, { showId, displayFullName }) => {
             qc.setQueryData<Show[]>(showsQueryKey(), old => old?.map(s => s.id === showId ? { ...s, displayFullName } : s));
+            qc.invalidateQueries({ queryKey: showsQueryKey() });
+        }
+    })
+
+    // The Traitors format adds Murdered/Banished eliminations and
+    // Faithful/Traitor teams; it doesn't change any data, so it saves instantly.
+    const updateFormat = useMutation({
+        mutationFn: ({ showId, format }: { showId: string; format: ShowFormat }) => updateShowFormat(showId, format),
+        onSuccess: (_data, { showId, format }) => {
+            qc.setQueryData<Show[]>(showsQueryKey(), old => old?.map(s => s.id === showId ? { ...s, format } : s));
             qc.invalidateQueries({ queryKey: showsQueryKey() });
         }
     })
@@ -165,6 +179,20 @@ const AdminShows = ({ showId }: AdminShowsProps) => {
                                 onChange={choice => updateFullName.mutate({ showId: currShow.id, displayFullName: choice === 'full' })}
                             />
                             {updateFullName.isError && <AdminUI.ErrorMsg />}
+                        </AdminUI.SettingRow>
+                        <AdminUI.SettingRow
+                            label="Format"
+                            hint={currShow.format === ShowFormats.TRAITORS ? 'Adds Murdered/Banished eliminations and Faithful/Traitor teams' : undefined}
+                        >
+                            <AdminUI.Segmented
+                                label="Format"
+                                name={`format-${currShow.id}`}
+                                options={FORMAT_OPTIONS}
+                                value={currShow.format ?? ShowFormats.STANDARD}
+                                disabled={updateFormat.isPending}
+                                onChange={format => updateFormat.mutate({ showId: currShow.id, format })}
+                            />
+                            {updateFormat.isError && <AdminUI.ErrorMsg />}
                         </AdminUI.SettingRow>
                     </div>
                     <div className="admin-panel-danger">

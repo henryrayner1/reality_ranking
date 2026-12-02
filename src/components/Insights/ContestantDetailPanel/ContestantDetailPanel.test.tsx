@@ -88,4 +88,27 @@ describe("ContestantDetailPanel", () => {
     render(<ContestantDetailPanel {...baseProps} selectedContestantId="c2" />);
     expect(screen.queryByText(/Eliminated Episode/)).not.toBeInTheDocument();
   });
+
+  it("says Murdered or Banished for The Traitors' eliminations", () => {
+    const eliminations: EliminationEntry[] = [
+      { id: "el1", episodeId: "e1", contestantId: "c1", eliminationType: "MURDERED", episode: { episodeNumber: 2 } },
+      { id: "el2", episodeId: "e2", contestantId: "c2", eliminationType: "BANISHED", episode: { episodeNumber: 3 } },
+    ];
+    const { rerender } = render(<ContestantDetailPanel {...baseProps} selectedContestantId="c1" eliminations={eliminations} />);
+    expect(screen.getByText("Murdered Episode 2")).toBeInTheDocument();
+    rerender(<ContestantDetailPanel {...baseProps} selectedContestantId="c2" eliminations={eliminations} />);
+    expect(screen.getByText("Banished Episode 3")).toBeInTheDocument();
+  });
+
+  it("names the team a Traitors winner won with", () => {
+    const traitorsSeason: Season = {
+      ...season,
+      contestants: [{ ...makeContestant("c1", "Alice"), team: "FAITHFUL" }, makeContestant("c2", "Bob")],
+    };
+    const eliminations: EliminationEntry[] = [
+      { id: "el1", episodeId: "e9", contestantId: "c1", eliminationType: "WINNER", placement: 1, episode: { episodeNumber: 9 } },
+    ];
+    render(<ContestantDetailPanel {...baseProps} currSeason={traitorsSeason} selectedContestantId="c1" eliminations={eliminations} />);
+    expect(screen.getByText("Won as a Faithful · Episode 9")).toBeInTheDocument();
+  });
 });

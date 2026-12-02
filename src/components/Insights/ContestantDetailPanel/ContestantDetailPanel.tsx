@@ -1,7 +1,7 @@
 import { Dropdown } from "react-bootstrap";
 import { type EliminationEntry, type InsightsResponse, type PredictionInsightsEpisode, type Season, type Show } from "../../../utils/Constants";
 import { getPredictedPlacementFor, getPredictionRanksFor } from "../../../utils/predictions";
-import { formatPlacement } from "../../../utils/util";
+import { formatPlacement, getTeamAsOf } from "../../../utils/util";
 import ContestantPhoto from "../../ContestantPhoto/ContestantPhoto";
 import PageLoading from "../../PageLoading/PageLoading";
 import ContestantTrendChart from "../ContestantTrendChart/ContestantTrendChart";
@@ -19,6 +19,10 @@ interface ContestantDetailPanelProps {
   predictionInsights?: PredictionInsightsEpisode[] | null;
   loadingFlag: boolean;
 }
+
+// How a contestant left, for the detail header's badge. Traitors winners say
+// which team they won with, and Murdered/Banished keep their own wording.
+const LEFT_BY: Record<string, string> = { MURDERED: "Murdered", BANISHED: "Banished" };
 
 const ContestantDetailPanel = (props: ContestantDetailPanelProps) => {
   const { currSeason, currShow, favoriteInsights, winnerInsights, loadingFlag } = props;
@@ -48,6 +52,20 @@ const ContestantDetailPanel = (props: ContestantDetailPanelProps) => {
   const sortedContestants = [...currSeason.contestants].sort((a, b) => a.name.localeCompare(b.name));
   const selected = sortedContestants.find((c) => c.id === props.selectedContestantId) ?? null;
   const selectedEliminationInfo = selected ? eliminationByContestant.get(selected.id) ?? null : null;
+
+  const eliminationBadgeText = (
+    contestant: (typeof sortedContestants)[number],
+    info: { episodeNumber: number; eliminationType: string; placement?: number | null }
+  ) => {
+    if (info.placement != null) {
+      const team = info.placement === 1 ? getTeamAsOf(contestant, info.episodeNumber, currSeason) : null;
+      const result = info.placement === 1
+        ? (team ? `Won as a ${team === "TRAITOR" ? "Traitor" : "Faithful"}` : "Winner")
+        : `${formatPlacement(info.placement)} place`;
+      return `${result} · Episode ${info.episodeNumber}`;
+    }
+    return `${LEFT_BY[info.eliminationType] ?? "Eliminated"} Episode ${info.episodeNumber}`;
+  };
 
   const thumb = (contestant: (typeof sortedContestants)[number]) => (
     <ContestantPhoto
@@ -116,9 +134,7 @@ const ContestantDetailPanel = (props: ContestantDetailPanelProps) => {
                 <div className="contestant-detail-name">{selected.name}</div>
                 {selectedEliminationInfo && (
                   <div className="elimination-badge">
-                    {selectedEliminationInfo.placement != null
-                      ? `${selectedEliminationInfo.placement === 1 ? "Winner" : `${formatPlacement(selectedEliminationInfo.placement)} place`} · Episode ${selectedEliminationInfo.episodeNumber}`
-                      : `Eliminated Episode ${selectedEliminationInfo.episodeNumber}`}
+                    {eliminationBadgeText(selected, selectedEliminationInfo)}
                   </div>
                 )}
               </div>

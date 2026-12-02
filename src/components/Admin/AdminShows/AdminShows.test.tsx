@@ -73,6 +73,16 @@ describe("AdminShows", () => {
     expect(util.updateShowDisplayFullName).toHaveBeenCalledWith("s1", true);
   });
 
+  it("saves the Format choice straight away", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(util, "updateShowFormat").mockResolvedValue({} as any);
+    renderWithProviders(<AdminShows showId="s1" />);
+    const group = screen.getByRole("radiogroup", { name: "Format" });
+    expect(within(group).getByRole("radio", { name: "Standard" })).toBeChecked();
+    await user.click(within(group).getByRole("radio", { name: "The Traitors" }));
+    expect(util.updateShowFormat).toHaveBeenCalledWith("s1", "TRAITORS");
+  });
+
   it("only saves a new ranking mode once it's confirmed", async () => {
     const user = userEvent.setup();
     renderWithProviders(<AdminShows showId="s1" />);

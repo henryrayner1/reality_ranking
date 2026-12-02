@@ -1,18 +1,27 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
-import { EliminationTypes, type EliminationEntry, type EliminationType } from "../../../utils/Constants"
+import { EliminationTypes, ShowFormats, type EliminationEntry, type EliminationType } from "../../../utils/Constants"
 import { addElimination, deleteElimination, formatPlacement } from "../../../utils/util"
 import * as AdminUI from "../../../utils/AdminComponents"
-import { eliminationsBySeasonQueryKey, showsQueryKey, useEliminationsBySeason, useSeasons } from "../../../hooks/queries"
+import { eliminationsBySeasonQueryKey, showsQueryKey, useEliminationsBySeason, useSeasons, useShows } from "../../../hooks/queries"
 
 interface AdminEliminationsProps {
     showId: string;
     seasonId: string;
 }
 
+// The Traitors: players leave by being murdered or banished, and a winning
+// team's members all win (placement 1), so there's no runner-up. ELIMINATED
+// is kept for a losing finalist.
+const TRAITORS_TYPES: EliminationType[] = ['MURDERED', 'BANISHED', 'QUIT', 'MEDICAL', 'WINNER', 'ELIMINATED']
+const STANDARD_TYPES: EliminationType[] = ['ELIMINATED', 'QUIT', 'MEDICAL', 'WINNER', 'RUNNER_UP']
+
 const AdminEliminations = ({ showId, seasonId }: AdminEliminationsProps) => {
     const qc = useQueryClient()
-    const [elimination, setElimination] = useState<Partial<EliminationEntry>>({ eliminationType: EliminationTypes.ELIMINATED })
+    const { data: shows = [] } = useShows();
+    const isTraitors = shows.find(s => s.id === showId)?.format === ShowFormats.TRAITORS;
+    const defaultType: EliminationType = isTraitors ? EliminationTypes.BANISHED : EliminationTypes.ELIMINATED
+    const [elimination, setElimination] = useState<Partial<EliminationEntry>>({ eliminationType: defaultType })
     const { data: seasons = [] } = useSeasons(showId);
     const currSeason = seasons.find(s => s.id === seasonId);
     const episodes = [...(currSeason?.episodes ?? [])].filter(e => !e.isPreSeason).sort((a, b) => a.episodeNumber - b.episodeNumber);
@@ -23,7 +32,7 @@ const AdminEliminations = ({ showId, seasonId }: AdminEliminationsProps) => {
         onSuccess: () => {
             qc.invalidateQueries({ queryKey: eliminationsBySeasonQueryKey(seasonId) });
             qc.invalidateQueries({ queryKey: showsQueryKey() });
-            setElimination({ eliminationType: EliminationTypes.ELIMINATED });
+            setElimination({ eliminationType: defaultType });
         }
     })
     const remove = useMutation({
@@ -35,11 +44,14 @@ const AdminEliminations = ({ showId, seasonId }: AdminEliminationsProps) => {
     })
 
     const ELIM_LABELS: Record<EliminationType, string> = {
-        ELIMINATED: 'Eliminated', QUIT: 'Quit', MEDICAL: 'Medical removal', WINNER: 'Winner', RUNNER_UP: 'Runner-up',
+        ELIMINATED: isTraitors ? 'Lost in final' : 'Eliminated', QUIT: 'Quit', MEDICAL: 'Medical removal', WINNER: 'Winner', RUNNER_UP: 'Runner-up',
+        MURDERED: 'Murdered', BANISHED: 'Banished',
     }
     const ELIM_VARIANTS: Record<EliminationType, AdminUI.BadgeVariant> = {
         ELIMINATED: 'red', QUIT: 'amber', MEDICAL: 'amber', WINNER: 'green', RUNNER_UP: 'purple',
+        MURDERED: 'red', BANISHED: 'red',
     }
+    const typeOptions = isTraitors ? TRAITORS_TYPES : STANDARD_TYPES
     // Winner and runner-up always mean 1st and 2nd (the server sets these too).
     const FIXED_PLACEMENTS: Partial<Record<EliminationType, number>> = { WINNER: 1, RUNNER_UP: 2 }
     const fixedPlacement = elimination.eliminationType ? FIXED_PLACEMENTS[elimination.eliminationType] : undefined
@@ -61,8 +73,8 @@ const AdminEliminations = ({ showId, seasonId }: AdminEliminationsProps) => {
                 </AdminUI.Select>
                 </AdminUI.FormGroup>
                 <AdminUI.FormGroup label="Elimination type">
-                <AdminUI.Select value={elimination.eliminationType} onChange={e => setElimination(f => ({ ...f, eliminationType: e.target.value as EliminationType }))}>
-                    {Object.entries(ELIM_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                <AdminUI.Select aria-label="Elimination type" value={elimination.eliminationType} onChange={e => setElimination(f => ({ ...f, eliminationType: e.target.value as EliminationType }))}>
+                    {typeOptions.map(v => <option key={v} value={v}>{ELIM_LABELS[v]}</option>)}
                 </AdminUI.Select>
                 </AdminUI.FormGroup>
                 <AdminUI.FormGroup label="Final placement (finalists only)">

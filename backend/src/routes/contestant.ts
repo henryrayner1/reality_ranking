@@ -9,6 +9,21 @@ const parseNickname = (nickname: unknown): string | null | undefined => {
     return nickname.trim() || null;
 };
 
+// The Traitors team: "FAITHFUL"/"TRAITOR", null clears it, undefined means
+// "not sent". Anything else is rejected by the caller (returns false).
+const parseTeam = (team: unknown): "FAITHFUL" | "TRAITOR" | null | undefined | false => {
+    if (team === undefined) return undefined;
+    if (team === null || team === "") return null;
+    return team === "FAITHFUL" || team === "TRAITOR" ? team : false;
+};
+
+// Recruitment episode id; "" or null clears it, undefined means "not sent".
+const parseRecruitedEpisodeId = (id: unknown): string | null | undefined | false => {
+    if (id === undefined) return undefined;
+    if (id === null || id === "") return null;
+    return typeof id === "string" ? id : false;
+};
+
 export default function contestantsRouter(prisma: PrismaClient) {
     const router = Router();
 
@@ -54,13 +69,20 @@ export default function contestantsRouter(prisma: PrismaClient) {
         if (!name || !seasonId) {
             return res.status(400).json({ error: "name and seasonId are required" });
         }
+        const team = parseTeam(req.body.team);
+        const recruitedEpisodeId = parseRecruitedEpisodeId(req.body.recruitedEpisodeId);
+        if (team === false || recruitedEpisodeId === false) {
+            return res.status(400).json({ error: "team must be FAITHFUL, TRAITOR or null; recruitedEpisodeId a string or null" });
+        }
         const newContestant = await prisma.contestant.create({
             data: {
                 name,
                 seasonId: seasonId,
                 photoUrl: photoUrl || ".src/assets/contestant_placeholder.png",
                 firstNameHasSpace: !!firstNameHasSpace,
-                nickname: parseNickname(nickname) ?? null
+                nickname: parseNickname(nickname) ?? null,
+                team: team ?? null,
+                recruitedEpisodeId: recruitedEpisodeId ?? null
             }
         });
         res.json(newContestant);
@@ -70,6 +92,11 @@ export default function contestantsRouter(prisma: PrismaClient) {
         const { contestantId } = req.params;
         const { name, photoUrl, firstNameHasSpace } = req.body;
         const nickname = parseNickname(req.body.nickname);
+        const team = parseTeam(req.body.team);
+        const recruitedEpisodeId = parseRecruitedEpisodeId(req.body.recruitedEpisodeId);
+        if (team === false || recruitedEpisodeId === false) {
+            return res.status(400).json({ error: "team must be FAITHFUL, TRAITOR or null; recruitedEpisodeId a string or null" });
+        }
         const updatedContestant = await prisma.contestant.update({
             where: {
                 id: contestantId
@@ -78,7 +105,9 @@ export default function contestantsRouter(prisma: PrismaClient) {
                 ...(name !== undefined && { name }),
                 ...(photoUrl !== undefined && { photoUrl }),
                 ...(firstNameHasSpace !== undefined && { firstNameHasSpace: !!firstNameHasSpace }),
-                ...(nickname !== undefined && { nickname })
+                ...(nickname !== undefined && { nickname }),
+                ...(team !== undefined && { team }),
+                ...(recruitedEpisodeId !== undefined && { recruitedEpisodeId })
             }
         });
         res.json(updatedContestant);

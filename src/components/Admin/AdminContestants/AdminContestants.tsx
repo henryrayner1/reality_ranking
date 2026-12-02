@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Contestant } from "../../../utils/Constants";
+import { ShowFormats, Teams, type Contestant, type Team } from "../../../utils/Constants";
 import {
   addContestant,
   deleteContestant,
@@ -12,6 +12,13 @@ import * as AdminUI from "../../../utils/AdminComponents";
 import AvatarEditor from "react-avatar-editor";
 import { showsQueryKey, useSeasons, useShows } from "../../../hooks/queries";
 
+type ContestantChanges = Parameters<typeof updateContestant>[1];
+
+const TEAM_OPTIONS = [
+  { value: Teams.FAITHFUL, label: "Faithful" },
+  { value: Teams.TRAITOR, label: "Traitor" },
+];
+
 interface AdminContestantsProps {
   showId: string;
   seasonId: string;
@@ -22,6 +29,7 @@ const AdminContestants = ({ showId, seasonId }: AdminContestantsProps) => {
   const [contestant, setContestant] = useState<Partial<Contestant>>({});
   const { data: shows = [] } = useShows();
   const currShow = shows.find(s => s.id === showId);
+  const isTraitors = currShow?.format === ShowFormats.TRAITORS;
   const [image, setImage] = useState<File | null>(null);
   const [scale, setScale] = useState(1.2);
   const [isDragging, setIsDragging] = useState(false);
@@ -67,6 +75,11 @@ const AdminContestants = ({ showId, seasonId }: AdminContestantsProps) => {
     [currSeason]
   );
   const editingContestant = contestants.find((c) => c.id === editingId);
+  // For the "Recruited in episode" choice (The Traitors only).
+  const episodes = useMemo(
+    () => [...(currSeason?.episodes ?? [])].filter((e) => !e.isPreSeason).sort((a, b) => a.episodeNumber - b.episodeNumber),
+    [currSeason]
+  );
 
   const resetForm = () => {
     setEditingId(null);
@@ -93,7 +106,7 @@ const AdminContestants = ({ showId, seasonId }: AdminContestantsProps) => {
     },
   });
   const update = useMutation({
-    mutationFn: ({ id, changes }: { id: string; changes: { name?: string; photoUrl?: string; firstNameHasSpace?: boolean; nickname?: string | null } }) =>
+    mutationFn: ({ id, changes }: { id: string; changes: ContestantChanges }) =>
       updateContestant(id, changes),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: showsQueryKey() });
@@ -120,12 +133,18 @@ const AdminContestants = ({ showId, seasonId }: AdminContestantsProps) => {
 
     if (editingContestant) {
       const photoUrl = await uploadCroppedImage(name);
-      const changes: { name?: string; photoUrl?: string; firstNameHasSpace?: boolean; nickname?: string | null } = {};
+      const changes: ContestantChanges = {};
       if (name !== editingContestant.name) changes.name = name;
       const firstNameHasSpace = !!contestant.firstNameHasSpace;
       if (firstNameHasSpace !== !!editingContestant.firstNameHasSpace) changes.firstNameHasSpace = firstNameHasSpace;
       const nickname = contestant.nickname?.trim() || null;
       if (nickname !== (editingContestant.nickname?.trim() || null)) changes.nickname = nickname;
+      if (isTraitors) {
+        const team = contestant.team ?? null;
+        if (team !== (editingContestant.team ?? null)) changes.team = team;
+        const recruitedEpisodeId = team === Teams.TRAITOR ? contestant.recruitedEpisodeId || null : null;
+        if (recruitedEpisodeId !== (editingContestant.recruitedEpisodeId ?? null)) changes.recruitedEpisodeId = recruitedEpisodeId;
+      }
       if (photoUrl) changes.photoUrl = photoUrl;
       if (Object.keys(changes).length === 0) {
         resetForm();
@@ -141,7 +160,13 @@ const AdminContestants = ({ showId, seasonId }: AdminContestantsProps) => {
 
   const startEditing = (c: Contestant) => {
     setEditingId(c.id);
-    setContestant({ name: c.name, firstNameHasSpace: !!c.firstNameHasSpace, nickname: c.nickname ?? "" });
+    setContestant({
+      name: c.name,
+      firstNameHasSpace: !!c.firstNameHasSpace,
+      nickname: c.nickname ?? "",
+      team: c.team ?? null,
+      recruitedEpisodeId: c.recruitedEpisodeId ?? null,
+    });
     setImage(null);
     setScale(1.2);
     if (fileInputRef.current) fileInputRef.current.value = "";
@@ -198,6 +223,40 @@ const AdminContestants = ({ showId, seasonId }: AdminContestantsProps) => {
                 <span className="font-medium text-[#555]">Icon label: {contestant.name?.trim() || contestant.nickname?.trim() ? getIconLabel(contestant.name ?? "", contestant.firstNameHasSpace, contestant.nickname) : "—"}</span>
               </div>
             </AdminUI.FormGroup>
+            {isTraitors && (
+              <AdminUI.FormGroup label="Team">
+                <div>
+                  <AdminUI.Segmented
+                    label="Team"
+                    name="team"
+                    options={TEAM_OPTIONS}
+                    value={(contestant.team ?? "") as Team}
+                    onChange={(team) =>
+                      setContestant((c) => ({
+                        ...c,
+                        team,
+                        ...(team === Teams.FAITHFUL && { recruitedEpisodeId: null }),
+                      }))
+                    }
+                  />
+                </div>
+                {contestant.team === Teams.TRAITOR && (
+                  <AdminUI.Select
+                    aria-label="Became a Traitor"
+                    value={contestant.recruitedEpisodeId ?? ""}
+                    onChange={(e) => setContestant((c) => ({ ...c, recruitedEpisodeId: e.target.value || null }))}
+                  >
+                    <option value="">Original Traitor (from the start)</option>
+                    {episodes.map((e) => (
+                      <option key={e.id} value={e.id}>Recruited in episode {e.episodeNumber}</option>
+                    ))}
+                  </AdminUI.Select>
+                )}
+                <div className="text-xs text-[#888]">
+                  The team they end the game on. A recruited Faithful is a Traitor recruited in that episode.
+                </div>
+              </AdminUI.FormGroup>
+            )}
             <AdminUI.FormGroup label="Photo">
               <div
                 tabIndex={0}
@@ -325,6 +384,12 @@ const AdminContestants = ({ showId, seasonId }: AdminContestantsProps) => {
                   }
                   right={
                     <>
+                      {isTraitors && c.team && (
+                        <AdminUI.Badge
+                          label={c.team === Teams.TRAITOR ? (c.recruitedEpisodeId ? "Recruited Traitor" : "Traitor") : "Faithful"}
+                          variant={c.team === Teams.TRAITOR ? "purple" : "gray"}
+                        />
+                      )}
                       <AdminUI.Badge
                         label={
                           c.status === "ELIMINATED" ? "Eliminated" : "Active"

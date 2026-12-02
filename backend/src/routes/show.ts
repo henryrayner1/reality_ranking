@@ -103,11 +103,17 @@ export default function showsRouter(prisma: PrismaClient) {
     // Only updates the fields actually present in the body (logoUrl: null
     // clears the logo), so changing one setting never wipes another.
     router.post("/update", requireAdmin(prisma), async (req, res) => {
-        const { showId, rankingMode, logoUrl, displayFullName } = req.body;
+        const { showId, rankingMode, logoUrl, displayFullName, format } = req.body;
         if (!showId) {
             return res.status(400).json({ error: "showId is required" });
         }
-        const data: { rankingMode?: "EPISODE" | "DAILY"; logoUrl?: string | null; displayFullName?: boolean } = {};
+        const data: { rankingMode?: "EPISODE" | "DAILY"; logoUrl?: string | null; displayFullName?: boolean; format?: "STANDARD" | "TRAITORS" } = {};
+        if (format !== undefined) {
+            if (format !== "STANDARD" && format !== "TRAITORS") {
+                return res.status(400).json({ error: "format must be STANDARD or TRAITORS" });
+            }
+            data.format = format;
+        }
         if (displayFullName !== undefined) {
             if (typeof displayFullName !== "boolean") {
                 return res.status(400).json({ error: "displayFullName must be true or false" });

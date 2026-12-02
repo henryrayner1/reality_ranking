@@ -114,6 +114,21 @@ export const RankingModes = {
 
 export type RankingMode = typeof RankingModes[keyof typeof RankingModes];
 
+export const ShowFormats = {
+  STANDARD: "STANDARD",
+  // The Traitors: Murdered/Banished eliminations and Faithful/Traitor teams.
+  TRAITORS: "TRAITORS",
+} as const;
+
+export type ShowFormat = typeof ShowFormats[keyof typeof ShowFormats];
+
+export const Teams = {
+  FAITHFUL: "FAITHFUL",
+  TRAITOR: "TRAITOR",
+} as const;
+
+export type Team = typeof Teams[keyof typeof Teams];
+
 export interface Show {
   id: string;
   name: string;
@@ -126,6 +141,7 @@ export interface Show {
   logoUrl?: string | null;
   // Predictions page shows full names instead of first names.
   displayFullName?: boolean;
+  format?: ShowFormat;
 }
 
 export interface Season {
@@ -150,6 +166,10 @@ export interface Contestant {
   firstNameHasSpace?: boolean;
   // Used instead of the first name wherever a first name is shown.
   nickname?: string | null;
+  // The Traitors only: the team they ended on, and the episode a Faithful was
+  // recruited as a Traitor in (see getTeamAsOf).
+  team?: Team | null;
+  recruitedEpisodeId?: string | null;
 }
 
 export const EliminationTypes = {
@@ -158,6 +178,9 @@ export const EliminationTypes = {
   MEDICAL: "MEDICAL",
   WINNER: "WINNER",
   RUNNER_UP: "RUNNER_UP",
+  // The Traitors
+  MURDERED: "MURDERED",
+  BANISHED: "BANISHED",
 } as const;
 
 export type EliminationType = typeof EliminationTypes[keyof typeof EliminationTypes];

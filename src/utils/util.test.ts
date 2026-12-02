@@ -1,4 +1,4 @@
-import { buildOwnInsights, buildPastRankingColumn, checkUserLoggedIn, createUser, getUserRankings, SESSION_EXPIRED_EVENT, formatPlacement, getEliminatedInEpisode, getEliminations, getFirstName, getIconLabel, getPredictionName, getRankedPositions, normalizeRankedIds, uploadContestantPhoto } from "./util";
+import { buildOwnInsights, buildPastRankingColumn, checkUserLoggedIn, createUser, getUserRankings, SESSION_EXPIRED_EVENT, formatPlacement, getEliminatedInEpisode, getEliminations, getFirstName, getIconLabel, getPredictionName, getRankedPositions, getTeamAsOf, normalizeRankedIds, uploadContestantPhoto } from "./util";
 import { backendUrl } from "./apiBase";
 import type { Elimination, Ranking } from "./Constants";
 
@@ -120,6 +120,21 @@ describe("finale placements", () => {
     expect(column.some((entry) => entry.placement !== undefined)).toBe(false);
   });
 
+  it("puts a whole winning team (several placement 1s) at the top, A-Z", () => {
+    const teamWin: Elimination[] = [
+      eliminations[0],
+      { episodeId: "ep2", episodeNumber: 2, seasonId: "s", eliminationType: "", contestantIds: ["a", "b", "c", "d"], placements: { d: 1, a: 1, c: 1 } },
+    ];
+    const column = buildPastRankingColumn({ ...ranking, type: "WINNER" }, 2, teamWin, ids, ids, getName);
+    expect(column.map((entry) => [entry.contestantId, entry.eliminated, entry.placement])).toEqual([
+      ["a", false, 1],
+      ["c", false, 1],
+      ["d", false, 1],
+      ["b", true, undefined],
+      ["e", true, undefined],
+    ]);
+  });
+
   it("formats placements", () => {
     expect([1, 2, 3, 4, 11, 12, 13, 21, 22].map(formatPlacement)).toEqual(["Winner", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd"]);
   });
@@ -233,5 +248,29 @@ describe("eliminations in the episode they happen", () => {
       { contestantId: "b", position: 4 },
     ]);
     expect(getRankedPositions(["c", "a"], "FAVORITE", ["b", "d"]).map((p) => p.position)).toEqual([1, 2, 4, 4]);
+  });
+});
+
+describe("getTeamAsOf", () => {
+  const season = { episodes: [{ id: "ep3", episodeNumber: 3, seasonId: "s" }] };
+
+  it("has no team when none is set", () => {
+    expect(getTeamAsOf({}, 1, season)).toBeNull();
+  });
+
+  it("keeps Faithfuls and original Traitors on their team throughout", () => {
+    expect(getTeamAsOf({ team: "FAITHFUL" }, 5, season)).toBe("FAITHFUL");
+    expect(getTeamAsOf({ team: "TRAITOR" }, 1, season)).toBe("TRAITOR");
+  });
+
+  it("counts a recruited Faithful as a Traitor only from the recruitment episode", () => {
+    const recruit = { team: "TRAITOR" as const, recruitedEpisodeId: "ep3" };
+    expect(getTeamAsOf(recruit, 2, season)).toBe("FAITHFUL");
+    expect(getTeamAsOf(recruit, 3, season)).toBe("TRAITOR");
+    expect(getTeamAsOf(recruit, 4, season)).toBe("TRAITOR");
+  });
+
+  it("treats an unknown recruitment episode as a Traitor throughout", () => {
+    expect(getTeamAsOf({ team: "TRAITOR", recruitedEpisodeId: "gone" }, 1, season)).toBe("TRAITOR");
   });
 });
