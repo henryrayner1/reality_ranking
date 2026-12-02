@@ -693,3 +693,39 @@
     text-align: center;
   }
 }
+
+/* The Traitors' Winner tab: the share picking each team to win, per episode,
+   under the grid. */
+.insights-team-section {
+  margin-top: 1rem;
+}
+
+.insights-team-title {
+  margin: 0 0 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--rk-subtle);
+}
+
+.insights-team-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.insights-team-row {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr;
+  align-items: end;
+  gap: 0.75rem;
+}
+
+.insights-team-episode {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--rk-muted);
+  padding-bottom: 0.05rem;
+}

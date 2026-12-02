@@ -142,6 +142,10 @@ model Ranking {
   episode       Episode   @relation(fields: [episodeId], references: [id], onDelete: Cascade)
   type          RankType
   contestantIds String[]
+  // The Traitors' Winner rankings only: the team predicted to win, whose
+  // players are stacked first in contestantIds. Null everywhere else, and on
+  // a Traitors Winner ranking made before both teams had players revealed.
+  winningTeam   Team?
 }
 
 

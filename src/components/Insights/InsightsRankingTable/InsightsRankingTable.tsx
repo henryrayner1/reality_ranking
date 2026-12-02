@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useRef } from "react";
 import { Tooltip } from "react-tooltip";
 import "react-tooltip/dist/react-tooltip.css";
-import { type Contestant, type EliminationEntry, type InsightsResponse, type RankType, type Season, type Show } from "../../../utils/Constants";
+import { ShowFormats, type Contestant, type EliminationEntry, type InsightsResponse, type RankType, type Season, type Show } from "../../../utils/Constants";
+import TeamShareBar from "../TeamShareBar/TeamShareBar";
 import ContestantIcon from "../../ContestantIcon/ContestantIcon";
 import { formatEpisodeHeading } from "../../../utils/episodeRankability";
 import { getEliminatedThrough, placeFinalistsFirst } from "../../../utils/util";
@@ -244,6 +245,29 @@ const InsightsRankingTable = (props: InsightsRankingTableProps) => {
     getEliminationBackfillIds(eliminationByContestant, contestantsById, overallPresentIds, Infinity)
   );
 
+  // The Traitors' Winner rankings also pick a winning team; the averages
+  // above mix that in with each team's own order, so the team question gets
+  // its own section under the grid.
+  const teamEpisodes = currShow?.format === ShowFormats.TRAITORS && rankingType === "WINNER"
+    ? insights.episodes.filter((e) => e.teamVotes && e.teamVotes.FAITHFUL + e.teamVotes.TRAITOR > 0)
+    : [];
+  const teamSection = teamEpisodes.length > 0 && (
+    <section className="insights-team-section" aria-label="Predicted winning team, by episode">
+      <h3 className="insights-team-title">Predicted winning team, by episode</h3>
+      <ul className="insights-team-list">
+        {teamEpisodes.map((e) => {
+          const total = e.teamVotes!.FAITHFUL + e.teamVotes!.TRAITOR;
+          return (
+            <li key={e.episodeId} className="insights-team-row">
+              <span className="insights-team-episode">{currShow?.rankingMode === "DAILY" ? "Day" : "Episode"} {e.episodeNumber}</span>
+              <TeamShareBar compact shares={{ FAITHFUL: e.teamVotes!.FAITHFUL / total, TRAITOR: e.teamVotes!.TRAITOR / total }} />
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+
   return (
     <div className="insights-panel">
       {rankTypeTabs}
@@ -346,6 +370,7 @@ const InsightsRankingTable = (props: InsightsRankingTableProps) => {
           ))}
         </div>
       </div>
+      {teamSection}
     </div>
   );
 };

@@ -22,6 +22,9 @@ vi.mock("../Episode/Episode", () => ({
       <span data-testid={`eliminated-${props.currEpisode.episodeNumber}`}>
         {props.eliminatedContestants.join(",")}
       </span>
+      <span data-testid={`groups-${props.currEpisode.episodeNumber}`}>
+        {(props.teamGroups ?? []).map((g: any) => `${g.team}:${g.ids.join(",")}`).join("|")}
+      </span>
       <button onClick={props.onActivate}>activate-{props.currEpisode.episodeNumber}</button>
       <button onClick={() => props.onReorder([...props.activeContestants].reverse())}>
         reorder-{props.currEpisode.episodeNumber}
@@ -301,6 +304,73 @@ describe("RankingComponent2", () => {
       await user.click(screen.getByText("Winner"));
       expect(screen.getByTestId("active-1")).toHaveTextContent("inactive");
       expect(screen.getByTestId("active-2")).toHaveTextContent("inactive");
+    });
+  });
+
+  describe("The Traitors' Winner ranking", () => {
+    const traitorsContestants: Contestant[] = [
+      { id: "c1", name: "Alice", seasonId: "se1", team: "FAITHFUL" },
+      { id: "c2", name: "Bob", seasonId: "se1", team: "TRAITOR" },
+      // No team set: grouped with the Faithfuls.
+      { id: "c3", name: "Cara", seasonId: "se1" },
+    ];
+    const withTraitors = (cs: Contestant[] = traitorsContestants) =>
+      vi.spyOn(queries, "useShowTree").mockReturnValue({
+        data: { ...showTree, format: "TRAITORS", seasons: [{ ...season, contestants: cs }] },
+        isLoading: false,
+      } as any);
+
+    it("ranks each team as its own group and saves the picked winner's group on top", async () => {
+      withTraitors();
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(screen.getByText("Winner"));
+      await user.click(screen.getByText("activate-1"));
+
+      expect(screen.getByTestId("groups-1")).toHaveTextContent("FAITHFUL:c1,c3|TRAITOR:c2");
+      // Submit needs a team pick.
+      expect(screen.getByText("Submit Rankings")).toHaveClass("button-inactive");
+
+      await user.click(screen.getByRole("button", { name: "Traitors win" }));
+      expect(screen.getByTestId("groups-1")).toHaveTextContent("TRAITOR:c2|FAITHFUL:c1,c3");
+      expect(screen.getByTestId("order-1")).toHaveTextContent("c2,c1,c3");
+      expect(screen.getByText("Submit Rankings")).not.toHaveClass("button-inactive");
+
+      await user.click(screen.getByText("Submit Rankings"));
+      await user.click(await screen.findByText("Confirm"));
+      expect(util.submitRankings).toHaveBeenCalledWith(
+        [{ userId: "u1", episodeId: "e1", rankings: ["c2", "c1", "c3"], type: "WINNER", winningTeam: "TRAITOR" }],
+        expect.anything()
+      );
+    });
+
+    it("reminds you on the Favorite tab while a Winner team pick is missing", async () => {
+      withTraitors();
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(screen.getByText("Winner"));
+      await user.click(screen.getByText("activate-1"));
+      await user.click(screen.getByText("Favorite"));
+      expect(screen.getByText(/Pick a winning team for your Winner ranking of Episode 1/)).toBeInTheDocument();
+    });
+
+    it("is one ordinary list while only one team has players", async () => {
+      withTraitors(contestants);
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(screen.getByText("Winner"));
+      await user.click(screen.getByText("activate-1"));
+      expect(screen.getByTestId("groups-1")).toHaveTextContent("");
+      expect(screen.queryByRole("button", { name: "Traitors win" })).not.toBeInTheDocument();
+      expect(screen.getByText("Submit Rankings")).not.toHaveClass("button-inactive");
+    });
+
+    it("leaves Favorite rankings ungrouped", async () => {
+      withTraitors();
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(screen.getByText("activate-1"));
+      expect(screen.getByTestId("groups-1")).toHaveTextContent("");
     });
   });
 

@@ -229,7 +229,7 @@ export const submitRanking = async (userId: string, episodeId: string, rankings:
   return submitData;
 };
 
-export const submitRankings = async (rankingsList: { userId: string; episodeId: string; rankings: string[]; type: string }[]) => {
+export const submitRankings = async (rankingsList: { userId: string; episodeId: string; rankings: string[]; type: string; winningTeam?: Team | null }[]) => {
   
   const submitRes = await apiFetch('/api/rankings/createMany', {
     method: 'POST',
@@ -247,11 +247,11 @@ export const submitRankings = async (rankingsList: { userId: string; episodeId: 
 };
 
 // Admin-only: replace a submitted ranking's order.
-export const updateRanking = async ({ id, contestantIds }: { id: string; contestantIds: string[] }) => {
+export const updateRanking = async ({ id, contestantIds, winningTeam }: { id: string; contestantIds: string[]; winningTeam?: Team | null }) => {
   const response = await apiFetch(`/api/rankings/${id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ contestantIds }),
+    body: JSON.stringify(winningTeam === undefined ? { contestantIds } : { contestantIds, winningTeam }),
   });
   if (!response.ok) {
     const msg = await response.text().catch(() => '');
@@ -587,6 +587,8 @@ export const buildOwnInsights = (
       episodeNumber: r.episode!.episodeNumber,
       contestantAverages: getRankedPositions(r.contestantIds, type, getLeavingIds(r.episode!.episodeNumber))
         .map(({ contestantId, position }) => ({ contestantId, averagePosition: position })),
+      // The Traitors: the user's own team pick, as a one-vote tally.
+      ...(r.winningTeam ? { teamVotes: { FAITHFUL: r.winningTeam === "FAITHFUL" ? 1 : 0, TRAITOR: r.winningTeam === "TRAITOR" ? 1 : 0 } } : {}),
     }))
     .sort((a, b) => a.episodeNumber - b.episodeNumber);
 
@@ -1006,3 +1008,35 @@ export const getTeamAsOf = (
   if (recruitedIn === undefined) return "TRAITOR";
   return episodeNumber >= recruitedIn ? "TRAITOR" : "FAITHFUL";
 };
+
+// The Traitors' Winner ranking groups players by team. For grouping, a
+// contestant with no team set counts as a Faithful (episode 1 reveals every
+// Traitor, so admins only mark those), unlike getTeamAsOf's "null = not
+// revealed yet". Duplicated by hand in backend/src/utils/traitorsWinner.ts.
+export const getWinnerGroupTeam = (
+  contestant: Pick<Contestant, "team" | "recruitedEpisodeId">,
+  episodeNumber: number,
+  season: Pick<Season, "episodes">
+): Team => getTeamAsOf(contestant, episodeNumber, season) ?? "FAITHFUL";
+
+// Splits ranked ids into the two teams (each keeping its relative order), or
+// null when only one team is among them, in which case the column is an
+// ordinary single list with no team pick (the server agrees: see
+// checkWinningTeam). `ids` should be everyone still in, as the server counts.
+export const getWinnerTeamGroups = (
+  ids: string[],
+  episodeNumber: number,
+  season: Pick<Season, "episodes" | "contestants">
+): Record<Team, string[]> | null => {
+  const byId = new Map(season.contestants.map((c) => [c.id, c]));
+  const groups: Record<Team, string[]> = { FAITHFUL: [], TRAITOR: [] };
+  for (const id of ids) {
+    const c = byId.get(id);
+    groups[c ? getWinnerGroupTeam(c, episodeNumber, season) : "FAITHFUL"].push(id);
+  }
+  return groups.FAITHFUL.length > 0 && groups.TRAITOR.length > 0 ? groups : null;
+};
+
+// The order to save: the winning team's players first, then the other team's.
+export const stackWinnerGroups = (groups: Record<Team, string[]>, winningTeam: Team): string[] =>
+  winningTeam === "TRAITOR" ? [...groups.TRAITOR, ...groups.FAITHFUL] : [...groups.FAITHFUL, ...groups.TRAITOR];

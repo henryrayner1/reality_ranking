@@ -10,6 +10,9 @@ export interface Ranking {
   episodeId: string;
   type: string;
   contestantIds: string[];
+  // The Traitors' Winner rankings: the team picked to win, whose players
+  // come first in contestantIds. Null elsewhere.
+  winningTeam?: Team | null;
   episode?: Episode;
 }
 
@@ -216,6 +219,8 @@ export interface InsightsEpisode {
   episodeNumber: number;
   isBackfilled?: boolean;
   contestantAverages: { contestantId: string; averagePosition: number }[];
+  // The Traitors' Winner rankings: how many picked each team to win.
+  teamVotes?: Record<Team, number>;
 }
 
 export interface InsightsOverall {
