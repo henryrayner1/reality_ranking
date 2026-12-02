@@ -212,4 +212,46 @@ describe("AdminContestants", () => {
       .map((el) => el.textContent);
     expect(names).toEqual(["amy Zhou", "Mike Brown", "Zoe Adams"]);
   });
+
+  describe("The Traitors", () => {
+    const traitorsSeason: Season = {
+      ...season,
+      episodes: [
+        { id: "e1", episodeNumber: 1, seasonId: "se1" },
+        { id: "e4", episodeNumber: 4, seasonId: "se1" },
+      ],
+    };
+
+    it("has no Team field on a standard show", () => {
+      renderWithProviders(<AdminContestants showId="s1" seasonId="se1" />);
+      expect(screen.queryByRole("radiogroup", { name: "Team" })).not.toBeInTheDocument();
+    });
+
+    it("adds a contestant with a team on a Traitors show", async () => {
+      const user = userEvent.setup();
+      vi.spyOn(queries, "useShows").mockReturnValue({ data: [{ ...show, format: "TRAITORS" }], isLoading: false } as any);
+      renderWithProviders(<AdminContestants showId="s1" seasonId="se1" />);
+      await user.type(screen.getByPlaceholderText("e.g. Tiyana Kaloko"), "New Person");
+      await user.click(screen.getByRole("radio", { name: "Traitor" }));
+      await user.click(screen.getByText("Add contestant", { selector: "button" }));
+      expect(util.addContestant).toHaveBeenCalledWith(
+        expect.objectContaining({ name: "New Person", team: "TRAITOR" }),
+        expect.anything()
+      );
+    });
+
+    it("saves a recruitment episode, and clears it when switched back to Faithful", async () => {
+      const user = userEvent.setup();
+      vi.spyOn(queries, "useShows").mockReturnValue({ data: [{ ...show, format: "TRAITORS" }], isLoading: false } as any);
+      vi.spyOn(queries, "useSeasons").mockReturnValue({ data: [traitorsSeason], isLoading: false } as any);
+      renderWithProviders(<AdminContestants showId="s1" seasonId="se1" />);
+
+      await user.click(screen.getAllByText("Edit")[0]);
+      expect(screen.queryByLabelText("Became a Traitor")).not.toBeInTheDocument();
+      await user.click(screen.getByRole("radio", { name: "Traitor" }));
+      await user.selectOptions(screen.getByLabelText("Became a Traitor"), "e4");
+      await user.click(screen.getByText("Save changes"));
+      expect(util.updateContestant).toHaveBeenCalledWith("c1", { team: "TRAITOR", recruitedEpisodeId: "e4" });
+    });
+  });
 });

@@ -1,4 +1,4 @@
-import type { Contestant, Elimination, EliminationEntry, Episode, InsightsResponse, Prediction, PredictionInsightsEpisode, Ranking, RankType, Season, Show } from "./Constants";
+import type { Contestant, Elimination, EliminationEntry, Episode, InsightsResponse, Prediction, PredictionInsightsEpisode, Ranking, RankType, Season, Show, ShowFormat, Team } from "./Constants";
 import { backendUrl } from "./apiBase";
 
 // Fired on window when the backend rejects the stored token (401). App
@@ -676,6 +676,22 @@ export const updateShowDisplayFullName = async (showId: string, displayFullName:
   return response.json();
 };
 
+export const updateShowFormat = async (showId: string, format: ShowFormat) => {
+  const response = await apiFetch('/api/shows/update', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ showId, format }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to update show: ${response.status}`);
+  }
+
+  return response.json();
+};
+
 export const updateShowLogo = async (showId: string, logoUrl: string | null) => {
   const response = await apiFetch('/api/shows/update', {
     method: 'POST',
@@ -908,7 +924,7 @@ export const addContestant = async (contestant: Partial<Contestant>) => {
   return contestantData;
 };
 
-export const updateContestant = async (contestantId: string, changes: { name?: string; photoUrl?: string; firstNameHasSpace?: boolean; nickname?: string | null }) => {
+export const updateContestant = async (contestantId: string, changes: { name?: string; photoUrl?: string; firstNameHasSpace?: boolean; nickname?: string | null; team?: Team | null; recruitedEpisodeId?: string | null }) => {
   const updateRes = await apiFetch(`/api/contestants/${contestantId}`, {
     method: 'PATCH',
     headers: {
@@ -972,4 +988,20 @@ export const deleteManyEliminations = async (eliminations:any[]) => {
   }
   const deleteData = await deleteRes.json();
   return deleteData;
+};
+
+// The Traitors: which team a contestant was on as of an episode. A recruited
+// Faithful (team TRAITOR + recruitedEpisodeId) counts as a Traitor from their
+// recruitment episode on. Null when no team is set (or not a Traitors show).
+export const getTeamAsOf = (
+  contestant: Pick<Contestant, "team" | "recruitedEpisodeId">,
+  episodeNumber: number,
+  season: Pick<Season, "episodes">
+): Team | null => {
+  if (!contestant.team) return null;
+  if (contestant.team === "FAITHFUL" || !contestant.recruitedEpisodeId) return contestant.team;
+  const recruitedIn = season.episodes?.find((e) => e.id === contestant.recruitedEpisodeId)?.episodeNumber;
+  // Unknown recruitment episode (e.g. deleted): treat as a Traitor throughout.
+  if (recruitedIn === undefined) return "TRAITOR";
+  return episodeNumber >= recruitedIn ? "TRAITOR" : "FAITHFUL";
 };

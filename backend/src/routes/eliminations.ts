@@ -10,6 +10,8 @@ const defaultPlacement = (eliminationType: string | undefined, placement: number
     return placement ?? null;
 };
 
+const ELIMINATION_TYPES = ["ELIMINATED", "QUIT", "MEDICAL", "WINNER", "RUNNER_UP", "MURDERED", "BANISHED"];
+
 export default function eliminationsRouter(prisma: PrismaClient) {
     const router = Router();
 
@@ -80,6 +82,9 @@ export default function eliminationsRouter(prisma: PrismaClient) {
         const { episodeId, contestantId, eliminationType } = req.body;
         if (!episodeId || !contestantId) {
             return res.status(400).json({ error: "episodeId and contestantId are required" });
+        }
+        if (eliminationType !== undefined && !ELIMINATION_TYPES.includes(eliminationType)) {
+            return res.status(400).json({ error: `eliminationType must be one of ${ELIMINATION_TYPES.join(", ")}` });
         }
         if (req.body.placement != null && !(Number.isInteger(req.body.placement) && req.body.placement >= 1)) {
             return res.status(400).json({ error: "placement must be a whole number of 1 or more" });

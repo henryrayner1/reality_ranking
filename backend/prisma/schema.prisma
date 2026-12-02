@@ -34,6 +34,9 @@ model Show {
   // Predictions page shows contestants' full names instead of first names
   // (e.g. drag names like "Moh Dafok"). ContestantIcon is unaffected.
   displayFullName Boolean @default(false)
+  // TRAITORS turns on The Traitors' extras: Murdered/Banished eliminations
+  // and each contestant's Faithful/Traitor team.
+  format      ShowFormat  @default(STANDARD)
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
 }
@@ -72,6 +75,12 @@ model Contestant {
   // Name to use instead of their first name wherever a first name is shown
   // (icon label, Predictions page). Null = derive it from name.
   nickname    String?
+  // The Traitors only: the team they ended the game on (null for other shows).
+  team        Team?
+  // The Traitors only: the episode a Faithful was recruited as a Traitor in.
+  // team is then TRAITOR; before this episode they were a Faithful.
+  recruitedEpisodeId String?
+  recruitedEpisode   Episode? @relation("Recruited", fields: [recruitedEpisodeId], references: [id], onDelete: SetNull)
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
@@ -105,6 +114,7 @@ model Episode {
   // predicting it must pick exactly this many. See utils/predictions.ts.
   eliminationCount Int          @default(1)
   predictions     Prediction[]
+  recruits        Contestant[]  @relation("Recruited")
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
@@ -167,6 +177,19 @@ enum EliminationType {
   MEDICAL
   WINNER
   RUNNER_UP
+  // The Traitors
+  MURDERED
+  BANISHED
+}
+
+enum ShowFormat {
+  STANDARD
+  TRAITORS
+}
+
+enum Team {
+  FAITHFUL
+  TRAITOR
 }
 
 enum RankType {

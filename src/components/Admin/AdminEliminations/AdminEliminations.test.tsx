@@ -109,4 +109,19 @@ describe("AdminEliminations", () => {
     await user.click(screen.getByText("Remove"));
     expect(util.deleteElimination).toHaveBeenCalledWith("elim1", expect.anything());
   });
+
+  it("offers Runner-up but not Murdered/Banished on a standard show", () => {
+    renderWithProviders(<AdminEliminations showId="s1" seasonId="se1" />);
+    const types = screen.getByLabelText("Elimination type");
+    const options = Array.from((types as HTMLSelectElement).options).map((o) => o.textContent);
+    expect(options).toEqual(["Eliminated", "Quit", "Medical removal", "Winner", "Runner-up"]);
+  });
+
+  it("offers Murdered/Banished (defaulting to Banished) and no Runner-up on a Traitors show", () => {
+    vi.spyOn(queries, "useShows").mockReturnValue({ data: [{ ...show, format: "TRAITORS" }], isLoading: false } as any);
+    renderWithProviders(<AdminEliminations showId="s1" seasonId="se1" />);
+    const types = screen.getByLabelText("Elimination type") as HTMLSelectElement;
+    expect(Array.from(types.options).map((o) => o.textContent)).toEqual(["Murdered", "Banished", "Quit", "Medical removal", "Winner", "Lost in final"]);
+    expect(types.value).toBe("BANISHED");
+  });
 });
