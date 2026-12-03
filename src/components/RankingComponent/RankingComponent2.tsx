@@ -360,14 +360,8 @@ const RankingComponent2 = () => {
       const seedOrder = getLastRankingNames(episode.episodeNumber).filter((id) => !elimIds.includes(id));
       return { ...prev, [rankingType]: { ...prev[rankingType], [episode.id]: seedOrder } };
     });
-    // The Traitors: start from the team picked in the last Winner ranking.
-    if (rankingType === "WINNER" && isTraitorsShow) {
-      const lastTeam = [...winnerRankings]
-        .filter((r) => (r.episode?.episodeNumber ?? Infinity) < episode.episodeNumber && r.winningTeam)
-        .sort((a, b) => (a.episode?.episodeNumber ?? 0) - (b.episode?.episodeNumber ?? 0))
-        .pop()?.winningTeam;
-      if (lastTeam) setWinningTeamByEpisode((prev) => (prev[episode.id] ? prev : { ...prev, [episode.id]: lastTeam }));
-    }
+    // The Traitors' "who will win" pick starts empty every episode (not carried
+    // over from the last Winner ranking), so it's a fresh choice each week.
   };
 
   const reorderActiveEpisode = (episodeId: string, newOrder: string[]) => {

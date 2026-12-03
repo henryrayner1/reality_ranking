@@ -358,6 +358,25 @@ describe("RankingComponent2", () => {
       );
     });
 
+    it("starts the winning-team pick empty, not copied from the last Winner ranking", async () => {
+      const episode2: Episode = { id: "e2", episodeNumber: 2, seasonId: "se1", airDate: "2020-01-08T00:00:00.000Z" };
+      vi.spyOn(queries, "useShowTree").mockReturnValue({
+        data: { ...showTree, format: "TRAITORS", seasons: [{ ...season, contestants: traitorsContestants, episodes: [episode1, episode2] }] },
+        isLoading: false,
+      } as any);
+      const lastWinner: Ranking = {
+        id: "r1", userId: "u1", episodeId: "e1", type: "WINNER", contestantIds: ["c2", "c1", "c3"], winningTeam: "TRAITOR", episode: { ...episode1 },
+      };
+      vi.spyOn(queries, "useUserRankings").mockReturnValue({ data: [lastWinner], isLoading: false } as any);
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(screen.getByText("Winner"));
+      await user.click(card("Faithfuls").getByText("activate-2"));
+      expect(screen.getByRole("button", { name: "Traitors" })).toHaveAttribute("aria-pressed", "false");
+      expect(screen.getByRole("button", { name: "Faithfuls" })).toHaveAttribute("aria-pressed", "false");
+      expect(screen.getByText("Submit Rankings")).toHaveClass("button-inactive");
+    });
+
     it("reminds you on the Favorite tab while a Winner team pick is missing", async () => {
       withTraitors();
       const user = userEvent.setup();

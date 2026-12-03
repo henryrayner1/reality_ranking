@@ -267,6 +267,22 @@
   width: auto;
 }
 
+/* ShowSelect / ContestantSelect size their toggles in vw (min-w-[20vw],
+   min-w-[13vw]), so they kept growing after this bar stopped at 60rem and
+   pushed Submit back onto a second line on wide screens. Capping them here
+   (the vw value still applies below the cap) keeps the bar on one line from
+   about 980px up; ShowSelect's own classes are untouched for other pages.
+   The max-width makes a long show name (e.g. "Dancing with the Stars: The
+   Next Pro") wrap inside the toggle instead of widening it past what fits. */
+.ranking-top-bar .labeled-select .custom-button {
+  min-width: min(20vw, 13rem);
+  max-width: 13rem;
+}
+
+.ranking-top-bar #contestant-select-dropdown {
+  min-width: min(13vw, 10.5rem);
+}
+
 .rank-type-heading {
   margin: 0;
   white-space: nowrap;
