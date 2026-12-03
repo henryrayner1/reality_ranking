@@ -130,7 +130,7 @@ describe("EliminationPicker", () => {
     render(
       <EliminationPicker contestants={contestants} count={2} initialPicks={["a", "c"]} season={season} hasSaved isSaving={false} onSubmit={vi.fn()} variant="traitors" />
     );
-    expect(screen.getByText(/You have predicted/)).toHaveTextContent("You have predicted Alice and Cara are the Traitors.");
+    expect(screen.getByText(/You have predicted/)).toHaveTextContent("You have predicted Alice and Cara will be the Traitors.");
   });
 
   describe("The Traitors' murder and banishment picks", () => {

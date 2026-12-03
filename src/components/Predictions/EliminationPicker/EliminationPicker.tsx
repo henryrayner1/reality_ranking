@@ -93,7 +93,7 @@ const EliminationPicker = ({ contestants, count, initialPicks, season, show, has
               </>;
             })() : <>
               You have predicted <strong>{formatNameList(picked.map((c) => getPredictionName(c, show)))}</strong>{" "}
-              {traitors ? (picked.length === 1 ? "is a Traitor." : "are the Traitors.") : "will go home this episode."}
+              {traitors ? (picked.length === 1 ? "is a Traitor." : "will be the Traitors.") : "will go home this episode."}
             </>}
           </p>
         </div>
