@@ -182,7 +182,7 @@ const EliminationPicker = ({ contestants, count, initialPicks, season, show, has
     <div className="prediction-picker">
       <p className="prediction-instructions">
         {traitors
-          ? count === 1 ? "Who's the Traitor? Pick one contestant." : `Who will be the Traitors?? Pick the ${count} contestants you think they are.`
+          ? count === 1 ? "Who's the Traitor? Pick one contestant." : `Who will be the Traitors? Pick the ${count} contestants you think they are.`
           : count === 1 ? "Who's going home? Pick one contestant." : `${count} contestants are going home. Pick ${count}.`}
         {count > 1 && <span className="prediction-pick-count"> ({picks.length}/{count})</span>}
       </p>

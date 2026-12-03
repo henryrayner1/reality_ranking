@@ -85,7 +85,7 @@ const Predictions = () => {
       .sort((a, b) => getPredictionName(a, currShow).localeCompare(getPredictionName(b, currShow), undefined, { sensitivity: "base" }));
   }, [currSeason, currShow, nextEpisode]);
   const saved = nextEpisode ? predictionsByEpisode.get(nextEpisode.id) : undefined;
-  // The Traitors' pre-season "Who will be the Traitors??" picks, while open. It's
+  // The Traitors' pre-season "Who will be the Traitors?" picks, while open. It's
   // its own card above the next episode's: episode 1 is open at the same
   // time, and one card would leave no way to predict it.
   const preSeasonEpisode = currSeason ? getPreSeasonEpisode(currSeason) : null;

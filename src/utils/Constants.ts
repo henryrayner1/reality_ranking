@@ -241,7 +241,7 @@ export interface PredictionInsightsEpisode {
   episodeId: string;
   episodeNumber: number;
   isFinale: boolean;
-  // The Traitors' pre-season "Who will be the Traitors??" picks (episodeNumber 0);
+  // The Traitors' pre-season "Who will be the Traitors?" picks (episodeNumber 0);
   // votes count how often each contestant was picked as a Traitor.
   isPreSeason?: boolean;
   predictorCount: number;

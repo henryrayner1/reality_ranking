@@ -31,7 +31,7 @@ export const isPredictionOpen = (
   return !!episode.isFinale || (episode.eliminationCount ?? 1) > 0;
 };
 
-// The Traitors: the pre-season "Who will be the Traitors??" prediction is made on
+// The Traitors: the pre-season "Who will be the Traitors?" prediction is made on
 // the season's pre-season Episode row (episodeNumber 0), whose
 // eliminationCount is how many Traitors to pick. It's open while pre-season
 // ranking is (from the season's startDate until the first episode airs).
