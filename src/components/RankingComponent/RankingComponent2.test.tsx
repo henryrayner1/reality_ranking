@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "../../test/renderWithProviders";
 import RankingComponent2 from "./RankingComponent2";
@@ -22,9 +22,7 @@ vi.mock("../Episode/Episode", () => ({
       <span data-testid={`eliminated-${props.currEpisode.episodeNumber}`}>
         {props.eliminatedContestants.join(",")}
       </span>
-      <span data-testid={`groups-${props.currEpisode.episodeNumber}`}>
-        {(props.teamGroups ?? []).map((g: any) => `${g.team}:${g.ids.join(",")}`).join("|")}
-      </span>
+      <span data-testid={`heading-class-${props.currEpisode.episodeNumber}`}>{props.headingClassName ?? ""}</span>
       <button onClick={props.onActivate}>activate-{props.currEpisode.episodeNumber}</button>
       <button onClick={() => props.onReorder([...props.activeContestants].reverse())}>
         reorder-{props.currEpisode.episodeNumber}
@@ -105,7 +103,7 @@ describe("RankingComponent2", () => {
     await user.click(screen.getByText("activate-1"));
     expect(screen.getByTestId("active-1")).toHaveTextContent("active");
     expect(screen.getByTestId("order-1")).toHaveTextContent("c1,c2");
-    expect(screen.getByText(/X Episode 1/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove Episode 1" })).toBeInTheDocument();
   });
 
   it("keeps a contestant rankable in Favorite the episode they go home, but locks them in Winner", async () => {
@@ -155,9 +153,9 @@ describe("RankingComponent2", () => {
     const user = userEvent.setup();
     renderPage();
     await user.click(screen.getByText("activate-1"));
-    await user.click(screen.getByText(/X Episode 1/));
+    await user.click(screen.getByRole("button", { name: "Remove Episode 1" }));
     expect(screen.getByTestId("active-1")).toHaveTextContent("inactive");
-    expect(screen.queryByText(/X Episode 1/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove Episode 1" })).not.toBeInTheDocument();
   });
 
   it("keeps Submit Rankings disabled until an episode is activated", async () => {
@@ -320,26 +318,42 @@ describe("RankingComponent2", () => {
         isLoading: false,
       } as any);
 
-    it("ranks each team as its own group and saves the picked winner's group on top", async () => {
+    const card = (name: "Traitors" | "Faithfuls") => within(screen.getByRole("region", { name: `${name} ranking` }));
+
+    it("ranks each team in its own card, numbered from 1, and sends both orders for the server to stack", async () => {
       withTraitors();
       const user = userEvent.setup();
       renderPage();
       await user.click(screen.getByText("Winner"));
-      await user.click(screen.getByText("activate-1"));
+      // Each card has its own 1..n ranks.
+      expect(card("Traitors").getAllByText(/^\d$/).map((n) => n.textContent)).toEqual(["1"]);
+      expect(card("Faithfuls").getAllByText(/^\d$/).map((n) => n.textContent)).toEqual(["1", "2"]);
 
-      expect(screen.getByTestId("groups-1")).toHaveTextContent("FAITHFUL:c1,c3|TRAITOR:c2");
+      // Opening one card doesn't open the other.
+      await user.click(card("Faithfuls").getByText("activate-1"));
+      expect(card("Faithfuls").getByTestId("order-1")).toHaveTextContent("c1,c3");
+      expect(card("Faithfuls").getByTestId("active-1")).toHaveTextContent("active");
+      expect(card("Traitors").getByTestId("active-1")).toHaveTextContent("inactive");
+      // The season-winner pick sits with the active episode's chip.
+      expect(screen.getByText("Who do you think will win the season?")).toBeInTheDocument();
       // Submit needs a team pick.
       expect(screen.getByText("Submit Rankings")).toHaveClass("button-inactive");
 
-      await user.click(screen.getByRole("button", { name: "Traitors win" }));
-      expect(screen.getByTestId("groups-1")).toHaveTextContent("TRAITOR:c2|FAITHFUL:c1,c3");
-      expect(screen.getByTestId("order-1")).toHaveTextContent("c2,c1,c3");
-      expect(screen.getByText("Submit Rankings")).not.toHaveClass("button-inactive");
+      // Reordering a card only touches that card's players.
+      await user.click(card("Faithfuls").getByText("reorder-1"));
+      expect(card("Faithfuls").getByTestId("order-1")).toHaveTextContent("c3,c1");
+
+      await user.click(screen.getByRole("button", { name: "Traitors" }));
+      await user.click(card("Traitors").getByText("activate-1"));
+      expect(card("Traitors").getByTestId("active-1")).toHaveTextContent("active");
+      expect(card("Traitors").getByTestId("order-1")).toHaveTextContent("c2");
+      expect(card("Traitors").getByTestId("heading-class-1")).toHaveTextContent("episode-heading-winner");
+      expect(card("Faithfuls").getByTestId("heading-class-1")).toHaveTextContent("");
 
       await user.click(screen.getByText("Submit Rankings"));
       await user.click(await screen.findByText("Confirm"));
       expect(util.submitRankings).toHaveBeenCalledWith(
-        [{ userId: "u1", episodeId: "e1", rankings: ["c2", "c1", "c3"], type: "WINNER", winningTeam: "TRAITOR" }],
+        [{ userId: "u1", episodeId: "e1", teamOrders: { FAITHFUL: ["c3", "c1"], TRAITOR: ["c2"] }, type: "WINNER", winningTeam: "TRAITOR" }],
         expect.anything()
       );
     });
@@ -349,28 +363,29 @@ describe("RankingComponent2", () => {
       const user = userEvent.setup();
       renderPage();
       await user.click(screen.getByText("Winner"));
-      await user.click(screen.getByText("activate-1"));
+      await user.click(card("Traitors").getByText("activate-1"));
+      expect(card("Faithfuls").getByTestId("active-1")).toHaveTextContent("inactive");
       await user.click(screen.getByText("Favorite"));
       expect(screen.getByText(/Pick a winning team for your Winner ranking of Episode 1/)).toBeInTheDocument();
     });
 
-    it("is one ordinary list while only one team has players", async () => {
+    it("needs no pick while only one team has players", async () => {
       withTraitors(contestants);
       const user = userEvent.setup();
       renderPage();
       await user.click(screen.getByText("Winner"));
-      await user.click(screen.getByText("activate-1"));
-      expect(screen.getByTestId("groups-1")).toHaveTextContent("");
-      expect(screen.queryByRole("button", { name: "Traitors win" })).not.toBeInTheDocument();
+      expect(screen.getByText("No Traitors have been revealed yet.")).toBeInTheDocument();
+      await user.click(card("Faithfuls").getByText("activate-1"));
+      expect(screen.queryByRole("button", { name: "Traitors" })).not.toBeInTheDocument();
+      expect(screen.queryByText("Who do you think will win the season?")).not.toBeInTheDocument();
       expect(screen.getByText("Submit Rankings")).not.toHaveClass("button-inactive");
     });
 
-    it("leaves Favorite rankings ungrouped", async () => {
+    it("keeps Favorite as one ordinary table", async () => {
       withTraitors();
-      const user = userEvent.setup();
       renderPage();
-      await user.click(screen.getByText("activate-1"));
-      expect(screen.getByTestId("groups-1")).toHaveTextContent("");
+      expect(screen.queryByRole("region", { name: "Traitors ranking" })).not.toBeInTheDocument();
+      expect(screen.getByTestId("order-1")).toHaveTextContent("c1,c2,c3");
     });
   });
 
@@ -393,7 +408,7 @@ describe("RankingComponent2", () => {
       expect(screen.queryByTestId("episode-1")).not.toBeInTheDocument();
 
       await user.click(screen.getByText("activate-0"));
-      expect(screen.getByText("X Pre-season")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Remove Pre-season" })).toBeInTheDocument();
     });
 
     it("locks once episode 1 has aired", () => {

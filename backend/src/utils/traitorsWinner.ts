@@ -65,3 +65,37 @@ export const checkWinningTeam = (
   }
   return { winningTeam: winningTeam as Team };
 };
+
+// The page sends a Traitors Winner ranking as one order per team (each card
+// numbered from 1); the server stacks them, the picked winner first (the
+// Faithfuls first when there's no pick, i.e. the episode isn't split), into
+// the ordinary contestantIds every other reader uses. Each player must be in
+// their own team's list as of the episode.
+export const stackTeamOrders = (
+  teamOrders: unknown,
+  winningTeam: unknown,
+  episodeNumber: number,
+  season: WinnerTeamSeason
+): { contestantIds: string[] } | { error: string } => {
+  const orders = teamOrders as Record<string, unknown> | null;
+  const isIdList = (v: unknown): v is string[] => Array.isArray(v) && v.every((id) => typeof id === "string");
+  if (!orders || typeof orders !== "object" || !isIdList(orders.FAITHFUL ?? []) || !isIdList(orders.TRAITOR ?? [])) {
+    return { error: "teamOrders must be { FAITHFUL: ids, TRAITOR: ids }" };
+  }
+  const faithful = (orders.FAITHFUL ?? []) as string[];
+  const traitor = (orders.TRAITOR ?? []) as string[];
+  const byId = new Map(season.contestants.map((c) => [c.id, c]));
+  for (const [team, ids] of [["FAITHFUL", faithful], ["TRAITOR", traitor]] as const) {
+    for (const id of ids) {
+      const c = byId.get(id);
+      if (!c) return { error: "Every contestant must be on this season's roster" };
+      if (getWinnerGroupTeam(c, episodeNumber, season.episodes) !== team) {
+        return { error: "Each player must be ranked with their own team (the page and server may disagree on someone's team)" };
+      }
+    }
+  }
+  const contestantIds = winningTeam === "TRAITOR" ? [...traitor, ...faithful] : [...faithful, ...traitor];
+  if (contestantIds.length === 0) return { error: "Rank at least one player" };
+  if (new Set(contestantIds).size !== contestantIds.length) return { error: "teamOrders must not repeat a contestant" };
+  return { contestantIds };
+};

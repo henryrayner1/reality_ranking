@@ -1,0 +1,40 @@
+.traitors-winner-help {
+  margin-top: 0.75rem;
+  padding: 0.55rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--rk-card-border);
+  background-color: var(--rk-card-raised);
+  font-size: 0.8rem;
+  color: var(--rk-subtle);
+  text-align: left;
+}
+
+.traitors-winner-help summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--rk-accent-text);
+}
+
+.traitors-winner-help ol {
+  margin: 0.5rem 0 0;
+  padding-left: 1.2rem;
+  /* Tailwind's preflight removes list markers. */
+  list-style: decimal;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  line-height: 1.4;
+}
+
+.traitors-winner-help-icon {
+  display: inline-block;
+  width: 0.95em;
+  height: 0.95em;
+  vertical-align: -0.12em;
+}
+
+.traitors-winner-help-note {
+  margin: 0.45rem 0 0;
+  color: var(--rk-muted);
+  font-size: 0.75rem;
+}

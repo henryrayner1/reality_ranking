@@ -129,10 +129,11 @@
 }
 
 .ranking-container {
-  /* Fixed to the same full width as the top bar (rather than shrink-wrapping
-     to the grid), so the table doesn't re-center whenever its content or the
-     "X Episode N" column beside it changes — spare room just shows up as
-     empty space at the grid's right end (its trailing 1fr column). */
+  /* Capped at the top bar's width. The table shrink-wraps to its columns
+     (see .ranking-panel) so a short season doesn't leave a wide empty band,
+     and the sidebar (tabs + "⊗ Episode N" chips) sits to its left, the pair
+     centered. The sidebar is a fixed width, so chips appearing never move
+     the table. */
   width: 100%;
   /* Without this cap, this flex item (cross-axis, not stretched by its
      parent's align-items:center) shrink-wraps to the natural width of the
@@ -147,22 +148,29 @@
   flex-direction: row;
   justify-content: center;
   align-items: flex-start;
+  gap: 1rem;
+  margin-top: 1.5rem;
 }
+
+/* Desktop: Favorite/Winner tabs stacked vertically, with the active episode
+   chips below them. On mobile this is display: contents (see below). */
+.ranking-sidebar {
+  flex: none;
+  width: 7rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+}
+
+
+
 
 .active-episodes-container {
   display: flex;
   flex-direction: column;
-  flex-wrap: wrap;
+  align-items: center;
   gap: 0.5rem;
-  margin-top: auto;
-  margin-bottom: auto;
-  min-height: 20vh;
-  max-height: 20rem;
-  /* Matches .remove-button's width, so the first "X Episode N" chip
-     appearing doesn't widen this column and shrink the table beside it. */
-  min-width: 6.5rem;
-  margin-right: 0;
-  margin-left: 1rem;
 }
 
 .remove-button {
@@ -179,6 +187,13 @@
   width: 6.5rem;
   height: 2rem;
   transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.remove-button-icon {
+  flex: none;
+  width: 0.95rem;
+  height: 0.95rem;
+  margin-right: 0.3rem;
 }
 
 .remove-button:hover {
@@ -295,7 +310,10 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  flex: 1 1 auto;
+  /* As wide as the grid's fixed columns (or the tabs, if wider), never
+     growing to fill the row. It can still shrink, so a long season scrolls
+     inside the grid instead. */
+  flex: 0 1 auto;
   max-width: 100%;
   /* This is a main-axis flex item of .ranking-container (flex-direction:
      row), so its default min-width:auto resolves to its min-content size
@@ -315,14 +333,13 @@
   gap: 0.25rem;
   position: relative;
   z-index: 2;
-  /* The panel is now full-width; keep the switch its natural size, centered,
-     instead of stretching it across the whole table. */
-  align-self: center;
-  min-width: 16rem;
-  margin: 1.5rem 0 0 0;
+  /* Desktop: stacked in the sidebar. Mobile: a row above the table. */
+  flex-direction: column;
+  width: 100%;
+  margin: 0;
   padding: 0.25rem;
   background-color: var(--rk-card-bg);
-  border-radius: 999px;
+  border-radius: 1.25rem;
 }
 
 .rank-tab {
@@ -338,7 +355,7 @@
   font-weight: 600;
   font-size: 0.9375rem;
   border-radius: 999px;
-  padding: 0.4rem 1.25rem;
+  padding: 0.4rem 0.75rem;
   transition: color 0.25s;
 }
 
@@ -353,14 +370,15 @@
 
 /* Sliding highlight: one pill behind both tabs that moves to whichever is
    active, instead of the active tab filling itself in. Both tabs are the same
-   width, so it's half the track wide and slides by its own width plus the gap. */
+   size, so it's half the track tall (wide on mobile) and slides by its own
+   height (width) plus the gap. */
 .rank-tabs::before {
   content: "";
   position: absolute;
   top: 0.25rem;
-  bottom: 0.25rem;
   left: 0.25rem;
-  width: calc((100% - 2 * 0.25rem - 0.25rem) / 2);
+  right: 0.25rem;
+  height: calc((100% - 2 * 0.25rem - 0.25rem) / 2);
   border-radius: 999px;
   background-color: var(--rk-card-raised);
   box-shadow: 0 1px 3px rgba(20, 16, 60, 0.12);
@@ -368,7 +386,7 @@
 }
 
 .rank-tabs:has(> .rank-tab-active:nth-child(2))::before {
-  transform: translateX(calc(100% + 0.25rem));
+  transform: translateY(calc(100% + 0.25rem));
 }
 
 .rank-tabs > .rank-tab {
@@ -383,15 +401,20 @@
 }
 
 
-/* Spacing below the tabs goes on the wrapper, not the grid: the "Episode"
+/* Spacing above the grid goes on the wrapper, not the grid: the "Episode"
    overlay is absolutely positioned against the wrapper, so a margin on the
-   grid itself would push the header row down out from under the overlay. */
+   grid itself would push the header row down out from under the overlay.
+   The first thing in the panel sits flush with the sidebar's top. */
 .ranking-panel .ranking-grid {
   margin-top: 0;
 }
 
 .ranking-panel .ranking-grid-wrapper {
   margin-top: 0.75rem;
+}
+
+.ranking-panel > :first-child {
+  margin-top: 0;
 }
 
 .ranking-placeholder {
@@ -445,15 +468,58 @@
     margin-bottom: 0 !important;
   }
 
+  /* Stacked on mobile: tabs, then the full-width table (spare room in its
+     trailing 1fr column), then the chips. The sidebar dissolves so its two
+     children can be ordered around the panel. */
   .ranking-container {
     flex-direction: column;
     align-items: stretch;
+    gap: 0.75rem;
+    margin-top: 1rem;
+  }
+
+  .ranking-sidebar {
+    display: contents;
+  }
+
+  .ranking-panel {
+    order: 1;
+    flex: 1 1 auto;
+  }
+
+  .rank-tabs {
+    order: 0;
+    flex-direction: row;
+    border-radius: 999px;
+    align-self: center;
+    width: auto;
+    min-width: 16rem;
+  }
+
+  .rank-tabs::before {
+    right: auto;
+    bottom: 0.25rem;
+    height: auto;
+    width: calc((100% - 2 * 0.25rem - 0.25rem) / 2);
+  }
+
+  .rank-tabs:has(> .rank-tab-active:nth-child(2))::before {
+    transform: translateX(calc(100% + 0.25rem));
+  }
+
+  .rank-tab {
+    padding: 0.4rem 1.25rem;
   }
 
   .active-episodes-container {
+    order: 2;
     flex-direction: row;
-    min-height: 0;
-    margin: 0.75rem 0 0;
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .active-episodes-container:empty {
+    display: none;
   }
 }
 
@@ -513,56 +579,7 @@
   margin-left: auto;
 }
 
-/* The Traitors' Winner ranking: each team is its own group in an active
-   column, marked by a stripe in the team's colour down the cell's left edge
-   (drawn over the photo, so the cell keeps its size). */
-.cell.team-group {
-  position: relative;
-}
-
-.cell.team-group::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 3px;
-  z-index: 1;
-  pointer-events: none;
-}
-
-.cell.team-group-faithful::before { background-color: var(--team-faithful); }
-.cell.team-group-traitor::before { background-color: var(--team-traitor); }
-
 /* "Who wins?" above the grid, one row per active split Winner column. */
-.ranking-team-bar {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  margin-top: 0.75rem;
-  padding: 0.5rem 0.75rem;
-  border-radius: 8px;
-  background-color: var(--rk-card-raised);
-  font-size: 0.8rem;
-}
-
-.ranking-team-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem 0.75rem;
-}
-
-.ranking-team-label {
-  font-weight: 600;
-  color: var(--rk-subtle);
-}
-
-.ranking-team-hint {
-  color: var(--rk-muted);
-  font-size: 0.75rem;
-}
-
 .ranking-team-note {
   margin: 0.75rem 0 0;
   font-size: 0.8rem;
@@ -589,3 +606,113 @@
 
 .team-choice-selected.team-choice-faithful { background-color: var(--team-faithful); color: #fff; border-color: var(--team-faithful); }
 .team-choice-selected.team-choice-traitor { background-color: var(--team-traitor); color: #fff; border-color: var(--team-traitor); }
+
+/* The Traitors' Winner tab: one card per team, each its own table with its
+   own ranks, so nobody can be ranked above or below the other team. Side by
+   side (each grid scrolls on its own once there are many episodes), stacked
+   on narrow screens. Each card is only as tall as its own team. */
+.team-cards {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  min-width: 0;
+}
+
+.team-card {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0.6rem 0.6rem 0.75rem;
+  border-radius: 12px;
+  border: 1.5px solid var(--team-card-color);
+  background-color: var(--team-card-tint);
+}
+
+.team-card-traitor {
+  --team-card-color: var(--team-traitor);
+  --team-card-tint: var(--team-traitor-tint);
+}
+
+.team-card-faithful {
+  --team-card-color: var(--team-faithful);
+  --team-card-tint: var(--team-faithful-tint);
+}
+
+.team-card-title {
+  margin: 0 0 0 0.15rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--team-card-color);
+}
+
+.team-card .ranking-grid-wrapper {
+  margin-top: 0.5rem;
+}
+
+.team-card-empty {
+  margin: 0.5rem 0.15rem 0;
+  font-size: 0.8rem;
+  color: var(--rk-muted);
+}
+
+/* The column of an episode where you picked this card's team to win. */
+.team-card .episode-heading-winner {
+  color: #fff;
+  background-color: var(--team-card-color);
+  border-radius: 0;
+}
+
+
+@media screen and (max-width: 700px) {
+  .team-cards {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* The Traitors: an active Winner episode's chip with the pick of which team
+   wins the season below it, in the active-episodes column. */
+.active-episode-group {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.4rem;
+  width: 6.5rem;
+}
+
+.season-winner-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.45rem 0.4rem;
+  border-radius: 10px;
+  border: 1px solid var(--rk-card-border);
+  background-color: var(--rk-card-bg);
+  text-align: center;
+}
+
+.season-winner-question {
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--rk-subtle);
+}
+
+.season-winner-choice .team-choice {
+  flex-direction: column;
+}
+
+/* The panel shrink-wraps to its table (see .ranking-panel), so text blocks
+   above the table must not widen it: contain: inline-size gives them no
+   width of their own, so they wrap to whatever width the table sets. The
+   Traitors how-to box is long, so its panel gets a floor to keep it from
+   wrapping into a narrow column (set with the table's minimum width, as an
+   inline style in RankingComponent2.tsx). */
+.ranking-panel > .traitors-winner-help,
+.ranking-panel > .ranking-edit-bar,
+.ranking-panel > .ranking-team-note {
+  contain: inline-size;
+}

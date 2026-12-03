@@ -1,4 +1,4 @@
-import { buildOwnInsights, buildPastRankingColumn, checkUserLoggedIn, createUser, getUserRankings, SESSION_EXPIRED_EVENT, formatPlacement, getEliminatedInEpisode, getEliminations, getFirstName, getIconLabel, getPredictionName, getRankedPositions, getTeamAsOf, getWinnerTeamGroups, normalizeRankedIds, stackWinnerGroups, uploadContestantPhoto } from "./util";
+import { buildOwnInsights, buildPastRankingColumn, checkUserLoggedIn, createUser, getUserRankings, SESSION_EXPIRED_EVENT, formatPlacement, getEliminatedInEpisode, getEliminations, getFirstName, getIconLabel, getPredictionName, getRankedPositions, getTeamAsOf, getWinnerTeamGroups, normalizeRankedIds, splitByWinnerTeam, uploadContestantPhoto } from "./util";
 import { backendUrl } from "./apiBase";
 import type { Elimination, Ranking } from "./Constants";
 
@@ -295,9 +295,7 @@ describe("The Traitors' Winner team groups", () => {
     expect(getWinnerTeamGroups(["u", "f"], 2, season)).toBeNull();
   });
 
-  it("stacks the winning team first", () => {
-    const groups = { FAITHFUL: ["f", "u"], TRAITOR: ["t"] };
-    expect(stackWinnerGroups(groups, "TRAITOR")).toEqual(["t", "f", "u"]);
-    expect(stackWinnerGroups(groups, "FAITHFUL")).toEqual(["f", "u", "t"]);
+  it("splits even when only one team is among them", () => {
+    expect(splitByWinnerTeam(["u", "f"], 2, season)).toEqual({ FAITHFUL: ["u", "f"], TRAITOR: [] });
   });
 });

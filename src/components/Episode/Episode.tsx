@@ -2,7 +2,7 @@ import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, us
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import ContestantIcon from "../ContestantIcon/ContestantIcon";
 import './Episode.css';
-import { type Contestant, type Season, type Show, type Team } from "../../utils/Constants";
+import { type Contestant, type Season, type Show } from "../../utils/Constants";
 import { formatEpisodeHeading } from "../../utils/episodeRankability";
 import plusIcon from "../../assets/plus-circle.svg";
 
@@ -19,14 +19,14 @@ interface EpisodeComponentProps {
   contestants: Contestant[];
   season: Season;
   show?: Show;
-  // The Traitors' Winner ranking: the column's players split into two teams,
-  // top group first (the picked winner). Each group is its own sortable list,
-  // so nobody can be dragged into the other team; onReorder still gets the
-  // whole column's order (the groups one after the other).
-  teamGroups?: { team: Team; ids: string[] }[];
+  // Rows the column spans (the inactive placeholder's height). Defaults to
+  // the season's roster size; a Traitors Winner card is shorter.
+  rowCount?: number;
+  // Extra class on the heading cell (e.g. the picked winner's card).
+  headingClassName?: string;
 }
 
-const EpisodeComponent = ({ currEpisode, isActive, activeContestants, eliminatedContestants, onReorder, onActivate, contestants, season, show, teamGroups }: EpisodeComponentProps) => {
+const EpisodeComponent = ({ currEpisode, isActive, activeContestants, eliminatedContestants, onReorder, onActivate, contestants, season, show, rowCount, headingClassName }: EpisodeComponentProps) => {
   const sensors = useSensors(
     useSensor(PointerSensor),
     useSensor(KeyboardSensor, {
@@ -42,18 +42,16 @@ const EpisodeComponent = ({ currEpisode, isActive, activeContestants, eliminated
 
   const heading = currEpisode ? formatEpisodeHeading(currEpisode.episodeNumber) : "";
 
-  // `list` is the sortable list the drag happened in: the whole column, or
-  // one team's group.
-  const handleDragEnd = (event: any, list: string[] = activeContestants, group?: Team) => {
+  const handleDragEnd = (event: any) => {
     const { active, over } = event;
     if (!over || active.id === over.id) return;
 
-    const oldIndex = list.indexOf(active.id);
-    const newIndex = list.indexOf(over.id);
+    const oldIndex = activeContestants.indexOf(active.id);
+    const newIndex = activeContestants.indexOf(over.id);
     if (oldIndex < 0 || newIndex < 0) return;
-    const moved = arrayMove(list, oldIndex, newIndex);
-    onReorder(group && teamGroups ? teamGroups.flatMap((g) => (g.team === group ? moved : g.ids)) : moved);
+    onReorder(arrayMove(activeContestants, oldIndex, newIndex));
   };
+  const headingClass = `episode-heading${headingClassName ? ` ${headingClassName}` : ""}`;
 
   const autoScroll = {
     // .ranking-grid sets overflow-x: auto (for horizontal episode scrolling),
@@ -66,11 +64,8 @@ const EpisodeComponent = ({ currEpisode, isActive, activeContestants, eliminated
     canScroll: (element: Element) => element === document.scrollingElement,
   };
 
-  const activeCell = (contestantId: string, team?: Team) => (
-    <div
-      key={contestantId}
-      className={`cell active-episode active-episode-column${team ? ` team-group team-group-${team.toLowerCase()}` : ""}`}
-    >
+  const activeCell = (contestantId: string) => (
+    <div key={contestantId} className="cell active-episode active-episode-column">
       <ContestantIcon name={getContestantName(contestantId)} photoUrl={getContestantPhotoUrl(contestantId)} id={contestantId} isActive={true} isEliminated={false} season={season} show={show} episodeNumber={currEpisode.episodeNumber}/>
     </div>
   );
@@ -83,24 +78,7 @@ const EpisodeComponent = ({ currEpisode, isActive, activeContestants, eliminated
   // which stops each cell's own height from being able to grow its row's 1fr
   // track — every cell got silently squashed down to whatever the rank
   // column's plain number cells needed.
-  // One DndContext per team keeps each group's drags inside it. Like the
-  // single list, these render no DOM of their own.
-  const draggable = teamGroups ? <>
-            <div className="episode-heading">{heading}</div>
-            {teamGroups.map((group) => (
-              <DndContext
-                key={group.team}
-                sensors={sensors}
-                collisionDetection={closestCenter}
-                onDragEnd={(event) => handleDragEnd(event, group.ids, group.team)}
-                autoScroll={autoScroll}
-              >
-                <SortableContext items={group.ids} strategy={verticalListSortingStrategy}>
-                  {group.ids.map((contestantId) => activeCell(contestantId, group.team))}
-                </SortableContext>
-              </DndContext>
-            ))}
-          </> : (
+  const draggable = (
             <DndContext
               sensors={sensors}
               collisionDetection={closestCenter}
@@ -108,7 +86,7 @@ const EpisodeComponent = ({ currEpisode, isActive, activeContestants, eliminated
               autoScroll={autoScroll}
             >
               <SortableContext items={activeContestants} strategy={verticalListSortingStrategy}>
-                <div className="episode-heading">{heading}</div>
+                <div className={headingClass}>{heading}</div>
                 {activeContestants.map((contestantId) => activeCell(contestantId))}
               </SortableContext>
             </DndContext>
@@ -122,8 +100,8 @@ const EpisodeComponent = ({ currEpisode, isActive, activeContestants, eliminated
                 </div>)
               )}
             </> : <>
-                <div className="episode-heading">{heading}</div>
-                <div key={`${currEpisode?.id}-empty`} className="cell-default" style={{gridRow: `span ${season?.contestants?.length}`}} onClick={onActivate}>
+                <div className={headingClass}>{heading}</div>
+                <div key={`${currEpisode?.id}-empty`} className="cell-default" style={{gridRow: `span ${rowCount ?? season?.contestants?.length}`}} onClick={onActivate}>
                   <img src={plusIcon} alt="Activate Episode" className="add-episode"/>
                 </div>
                 </>;
