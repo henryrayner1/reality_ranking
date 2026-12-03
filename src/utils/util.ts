@@ -183,6 +183,20 @@ export const setEpisodeEliminationCount = async (episodeId: string, eliminationC
   return res.json();
 };
 
+// The Traitors: how many murders and banishments an episode has.
+export const setEpisodeMurderBanishCounts = async (episodeId: string, murderCount: number, banishCount: number) => {
+  const res = await apiFetch(`/api/episodes/${episodeId}/eliminationCount`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ murderCount, banishCount }),
+  });
+  if (!res.ok) {
+    const msg = await res.text().catch(() => 'Failed to update episode');
+    throw new Error(msg);
+  }
+  return res.json();
+};
+
 export const getMyPredictions = async (seasonId: string): Promise<Prediction[]> => {
   const res = await apiFetch(`/api/predictions/mine?seasonId=${encodeURIComponent(seasonId)}`);
   if (!res.ok) throw new Error('Failed to fetch predictions');
@@ -190,13 +204,14 @@ export const getMyPredictions = async (seasonId: string): Promise<Prediction[]> 
 };
 
 // A Traitors finale prediction sends a team and no contestants.
-export const savePrediction = async (episodeId: string, contestantIds: string[], team?: Team): Promise<Prediction> => {
+// murderIds: The Traitors' murder picks, out of contestantIds.
+export const savePrediction = async (episodeId: string, contestantIds: string[], team?: Team, murderIds?: string[]): Promise<Prediction> => {
   const res = await apiFetch('/api/predictions', {
     method: 'PUT',
     headers: {
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify(team ? { episodeId, team } : { episodeId, contestantIds }),
+    body: JSON.stringify(team ? { episodeId, team } : murderIds?.length ? { episodeId, contestantIds, murderIds } : { episodeId, contestantIds }),
   });
   if (!res.ok) {
     const body = await res.json().catch(() => null);

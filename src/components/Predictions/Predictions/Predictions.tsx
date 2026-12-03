@@ -57,13 +57,17 @@ const Predictions = () => {
   );
 
   const save = useMutation({
-    mutationFn: ({ episodeId, contestantIds, team }: { episodeId: string; contestantIds: string[]; team?: Team }) =>
-      team ? savePrediction(episodeId, contestantIds, team) : savePrediction(episodeId, contestantIds),
+    mutationFn: ({ episodeId, contestantIds, team, murderIds }: { episodeId: string; contestantIds: string[]; team?: Team; murderIds?: string[] }) =>
+      team
+        ? savePrediction(episodeId, contestantIds, team)
+        : murderIds?.length
+          ? savePrediction(episodeId, contestantIds, undefined, murderIds)
+          : savePrediction(episodeId, contestantIds),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: predictionsQueryKey(currSeason?.id, user?.id) }),
   });
 
   const isDaily = currShow?.rankingMode === "DAILY";
-  const nextEpisode = currSeason && !isDaily ? getNextPredictableEpisode(currSeason, currShow?.rankingMode, now) : null;
+  const nextEpisode = currSeason && !isDaily ? getNextPredictableEpisode(currSeason, currShow?.rankingMode, now, currShow?.format) : null;
   const remaining = useMemo(() => {
     if (!currSeason || !nextEpisode) return [];
     const ids = new Set(
@@ -81,7 +85,7 @@ const Predictions = () => {
       .sort((a, b) => getPredictionName(a, currShow).localeCompare(getPredictionName(b, currShow), undefined, { sensitivity: "base" }));
   }, [currSeason, currShow, nextEpisode]);
   const saved = nextEpisode ? predictionsByEpisode.get(nextEpisode.id) : undefined;
-  // The Traitors' pre-season "Who are the Traitors?" picks, while open. It's
+  // The Traitors' pre-season "Who will be the Traitors??" picks, while open. It's
   // its own card above the next episode's: episode 1 is open at the same
   // time, and one card would leave no way to predict it.
   const preSeasonEpisode = currSeason ? getPreSeasonEpisode(currSeason) : null;
@@ -106,7 +110,8 @@ const Predictions = () => {
     if (!currSeason || !preSeasonEpisode) return null;
     const heading = (
       <div className="prediction-card-header">
-        <h2>Pre-season: who are the Traitors?</h2>
+        {/* Episode 1 reveals the Traitors, so the picks are its prediction. */}
+        <h2>Episode 1: Who will be the Traitors?</h2>
         <span className="prediction-locks">Locks in {formatDuration(getFirstAirMs(currSeason) - now)}</span>
       </div>
     );
@@ -142,6 +147,8 @@ const Predictions = () => {
     if (currSeason.contestants.length === 0)
       return <p className="prediction-placeholder">No contestants have been added to this season yet.</p>;
     if (isSeasonEnded(currSeason, now)) return <p className="prediction-placeholder">This season has ended. Predictions are closed.</p>;
+    if (!nextEpisode && currShow?.format === ShowFormats.TRAITORS && now < getFirstAirMs(currSeason))
+      return <p className="prediction-placeholder">Episode predictions open once the first episode airs.{traitorPicksOpen ? " Until then, predict who the Traitors are above." : ""}</p>;
     if (!nextEpisode)
       return <p className="prediction-placeholder">The next episode hasn't been scheduled yet. Check back once it has an air date.</p>;
 
@@ -196,7 +203,16 @@ const Predictions = () => {
         {heading}
         {nextEpisode.isFinale
           ? <FinalePredictor key={key} {...shared} initialOrder={saved?.contestantIds ?? []} />
-          : <EliminationPicker key={key} {...shared} count={nextEpisode.eliminationCount ?? 1} initialPicks={saved?.contestantIds ?? []} />}
+          : <EliminationPicker
+              key={key}
+              {...shared}
+              count={nextEpisode.eliminationCount ?? 1}
+              initialPicks={saved?.contestantIds ?? []}
+              // The Traitors: murders and banishments are picked separately.
+              murderCount={currShow?.format === ShowFormats.TRAITORS ? (nextEpisode.murderCount ?? 0) : 0}
+              initialMurderIds={saved?.murderIds ?? []}
+              onSubmit={(contestantIds, murderIds) => save.mutate({ episodeId: nextEpisode.id, contestantIds, murderIds })}
+            />}
       </>
     );
   };

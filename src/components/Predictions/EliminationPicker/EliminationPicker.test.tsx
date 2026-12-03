@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import EliminationPicker from "./EliminationPicker";
 import type { Contestant, Season } from "../../../utils/Constants";
@@ -125,11 +125,38 @@ describe("EliminationPicker", () => {
     const { unmount } = render(
       <EliminationPicker contestants={contestants} count={2} initialPicks={[]} season={season} hasSaved={false} isSaving={false} onSubmit={vi.fn()} variant="traitors" />
     );
-    expect(screen.getByText(/Who are the Traitors\? Pick the 2 contestants you think they are\./)).toBeInTheDocument();
+    expect(screen.getByText(/Who will be the Traitors\? Pick the 2 contestants you think they are\./)).toBeInTheDocument();
     unmount();
     render(
       <EliminationPicker contestants={contestants} count={2} initialPicks={["a", "c"]} season={season} hasSaved isSaving={false} onSubmit={vi.fn()} variant="traitors" />
     );
     expect(screen.getByText(/You have predicted/)).toHaveTextContent("You have predicted Alice and Cara are the Traitors.");
+  });
+
+  describe("The Traitors' murder and banishment picks", () => {
+    it("picks each kind separately and submits both", async () => {
+      const user = userEvent.setup();
+      const onSubmit = renderPicker({ count: 2, murderCount: 1 });
+      const murder = screen.getByRole("group", { name: "Murder picks" });
+      const banish = screen.getByRole("group", { name: "Banishment picks" });
+      await user.click(within(murder).getByRole("button", { name: "Alice Smith" }));
+      // Alice can't also be banished.
+      expect(within(banish).getByRole("button", { name: "Alice Smith" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Submit Prediction" })).toBeDisabled();
+      await user.click(within(banish).getByRole("button", { name: "Bob Jones" }));
+      await user.click(screen.getByRole("button", { name: "Submit Prediction" }));
+      expect(onSubmit).toHaveBeenCalledWith(["a", "b"], ["a"]);
+    });
+
+    it("sums up a saved prediction by kind", () => {
+      renderPicker({ count: 2, murderCount: 1, initialPicks: ["a", "b"], initialMurderIds: ["a"], hasSaved: true });
+      expect(screen.getByText(/You have predicted/)).toHaveTextContent("You have predicted Alice will be murdered and Bob will be banished.");
+    });
+
+    it("has only the murder section when nobody is banished", () => {
+      renderPicker({ count: 1, murderCount: 1 });
+      expect(screen.getByRole("group", { name: "Murder picks" })).toBeInTheDocument();
+      expect(screen.queryByRole("group", { name: "Banishment picks" })).not.toBeInTheDocument();
+    });
   });
 });

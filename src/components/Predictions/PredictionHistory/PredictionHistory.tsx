@@ -15,15 +15,16 @@ interface PredictionHistoryProps {
   predictionsError?: boolean;
 }
 
-const Person = ({ contestant, season, show, mark, placement }: {
+const Person = ({ contestant, season, show, mark, placement, note }: {
   contestant: Contestant;
   season: Season;
   show?: Show;
   mark?: "correct" | "wrong";
   placement?: number | null;
+  note?: string;
 }) => (
   <div className={`prediction-chip history-person${mark ? ` history-person-${mark}` : ""}`}>
-    <ContestantChip contestant={contestant} season={season} show={show} placement={placement} />
+    <ContestantChip contestant={contestant} season={season} show={show} placement={placement} note={note} />
     {mark && <span className="history-mark" aria-label={mark === "correct" ? "Correct" : "Wrong"}>{mark === "correct" ? "✓" : "✗"}</span>}
   </div>
 );
@@ -54,7 +55,8 @@ const PredictionHistory = ({ episodes, predictionsByEpisode, season, show, logge
     const traitorIds = originalTraitors ? season.contestants.filter((c) => originalTraitors.has(c.id)) : [];
     return (
       <li key={ep.id} className="history-row">
-        <div className="history-heading">Pre-season</div>
+        {/* Labelled Episode 1, the episode that reveals the Traitors. */}
+        <div className="history-heading">Episode 1</div>
         {loggedIn && (
           <div className="history-section">
             <span className="history-label">Your Traitor picks</span>
@@ -91,11 +93,21 @@ const PredictionHistory = ({ episodes, predictionsByEpisode, season, show, logge
         const resolved = actual.length > 0;
         const noElimination = !resolved && ep.eliminationCount === 0 && !ep.isFinale;
 
+        // The Traitors: a murder pick is right if they were murdered this
+        // episode, a banishment pick if they were banished.
+        const isTraitors = show?.format === ShowFormats.TRAITORS;
+        const murderPicks = new Set(isTraitors && !ep.isFinale ? prediction?.murderIds ?? [] : []);
+        const typedPicks = murderPicks.size > 0;
+        const typeOf = new Map(actual.map((a) => [a.contestantId, a.eliminationType]));
         const markFor = (id: string, predictedPlace: number) => {
           if (!resolved) return undefined;
           if (ep.isFinale && placementOf.size > 0) return placementOf.get(id) === predictedPlace ? "correct" : "wrong";
+          if (typedPicks) return typeOf.get(id) === (murderPicks.has(id) ? "MURDERED" : "BANISHED") ? "correct" : "wrong";
           return actualIds.has(id) ? "correct" : "wrong";
         };
+        const pickNote = (id: string) => (typedPicks ? (murderPicks.has(id) ? "Murder" : "Banish") : undefined);
+        const actualNote = (type: string) =>
+          isTraitors ? (type === "MURDERED" ? "Murdered" : type === "BANISHED" ? "Banished" : undefined) : undefined;
 
         const actualSorted = [...actual].sort((a, b) => (a.placement ?? Infinity) - (b.placement ?? Infinity));
         // The Traitors' finale is predicted as a team, judged on the team
@@ -121,7 +133,7 @@ const PredictionHistory = ({ episodes, predictionsByEpisode, season, show, logge
                     : prediction
                     ? prediction.contestantIds.map((id, i) => {
                         const c = byId.get(id);
-                        return c ? <Person key={id} contestant={c} season={season} show={show} mark={markFor(id, i + 1)} placement={ep.isFinale ? i + 1 : undefined} /> : null;
+                        return c ? <Person key={id} contestant={c} season={season} show={show} mark={markFor(id, i + 1)} placement={ep.isFinale ? i + 1 : undefined} note={pickNote(id)} /> : null;
                       })
                     : <span className="history-empty">{predictionsError ? "Couldn't load" : "No prediction"}</span>}
                 </div>
@@ -133,7 +145,7 @@ const PredictionHistory = ({ episodes, predictionsByEpisode, season, show, logge
                 {resolved
                   ? actualSorted.map((a) => {
                       const c = byId.get(a.contestantId);
-                      return c ? <Person key={a.contestantId} contestant={c} season={season} show={show} placement={a.placement} /> : null;
+                      return c ? <Person key={a.contestantId} contestant={c} season={season} show={show} placement={a.placement} note={actualNote(a.eliminationType)} /> : null;
                     })
                   : <span className="history-empty">{noElimination ? "No elimination" : "Results pending"}</span>}
               </div>

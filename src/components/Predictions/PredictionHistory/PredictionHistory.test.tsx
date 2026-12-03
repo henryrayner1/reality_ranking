@@ -103,7 +103,7 @@ describe("PredictionHistory", () => {
         ],
       } as Season;
       render(<PredictionHistory episodes={pre} predictionsByEpisode={picks} season={revealed} show={show} loggedIn />);
-      const row = rowFor("Pre-season");
+      const row = rowFor("Episode 1");
       expect(within(row).getByText("Your Traitor picks")).toBeInTheDocument();
       expect(within(row).getByLabelText("Correct")).toBeInTheDocument();
       expect(within(row).getByLabelText("Wrong")).toBeInTheDocument();
@@ -114,10 +114,29 @@ describe("PredictionHistory", () => {
 
     it("has no marks until the teams are set", () => {
       render(<PredictionHistory episodes={pre} predictionsByEpisode={picks} season={season} show={show} loggedIn />);
-      const row = rowFor("Pre-season");
+      const row = rowFor("Episode 1");
       expect(within(row).getByText("Not revealed yet")).toBeInTheDocument();
       expect(within(row).queryByLabelText("Correct")).not.toBeInTheDocument();
       expect(within(row).queryByLabelText("Wrong")).not.toBeInTheDocument();
     });
+  });
+
+  it("judges The Traitors' murder and banishment picks by how each player left", () => {
+    const traitorsEp = [{
+      id: "t5", episodeNumber: 5, seasonId: "se1",
+      eliminations: [
+        { id: "x", episodeId: "t5", contestantId: "a", eliminationType: "MURDERED", placement: null },
+        { id: "y", episodeId: "t5", contestantId: "b", eliminationType: "BANISHED", placement: null },
+      ],
+    }] as unknown as Episode[];
+    // Right people, wrong way round for Bob: picked to be murdered, was banished.
+    const picks = new Map<string, Prediction>([["t5", { id: "p", episodeId: "t5", contestantIds: ["a", "b"], murderIds: ["b"], updatedAt: "" }]]);
+    render(<PredictionHistory episodes={traitorsEp} predictionsByEpisode={picks} season={season} show={{ id: "s1", name: "T", format: "TRAITORS" }} loggedIn />);
+    const row = rowFor("Episode 5");
+    expect(within(row).getAllByLabelText("Wrong")).toHaveLength(2);
+    expect(within(row).getByText("Murder")).toBeInTheDocument();
+    expect(within(row).getByText("Banish")).toBeInTheDocument();
+    expect(within(row).getByText("Murdered")).toBeInTheDocument();
+    expect(within(row).getByText("Banished")).toBeInTheDocument();
   });
 });

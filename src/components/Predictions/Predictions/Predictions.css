@@ -371,3 +371,14 @@
   font-size: 1.1rem;
   line-height: 1;
 }
+
+/* The Traitors: the murder and banishment sections of one episode's picker.
+   Someone picked in one section can't be picked in the other. */
+.prediction-section-heading + .prediction-grid {
+  margin-bottom: 0.5rem;
+}
+
+.prediction-option-taken {
+  opacity: 0.35;
+  cursor: not-allowed;
+}

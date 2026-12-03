@@ -273,7 +273,8 @@ describe("The Traitors' pre-season picks", () => {
 
   it("lists the closed pre-season picks last in the history, on Traitors shows only", () => {
     const closed = seasonWith("2030-05-01T00:00:00Z", "2030-05-20T00:00:00Z");
-    expect(getHistoryEpisodes(closed, traitors, now).map((e) => e.id)).toEqual(["e1", "pre"]);
+    // A Traitors show's first episode never has a prediction, so no row.
+    expect(getHistoryEpisodes(closed, traitors, now).map((e) => e.id)).toEqual(["pre"]);
     expect(getHistoryEpisodes(closed, { format: "STANDARD" }, now).map((e) => e.id)).toEqual(["e1"]);
     const open = seasonWith("2030-05-01T00:00:00Z", "2030-07-01T00:00:00Z");
     expect(getHistoryEpisodes(open, traitors, now).map((e) => e.id)).toEqual([]);
@@ -291,5 +292,18 @@ describe("The Traitors' pre-season picks", () => {
       ],
     });
     expect([...(ids ?? [])]).toEqual(["a"]);
+  });
+});
+
+describe("The Traitors' episode predictions", () => {
+  const now = Date.parse("2030-06-01T00:00:00Z");
+  const ep = (id: string, n: number, airDate: string) => ({ id, episodeNumber: n, seasonId: "s", airDate, eliminationCount: 1 }) as Episode;
+
+  it("stay closed until the first episode has aired, so episode 1 is never predictable", () => {
+    const before = { id: "s", showId: "x", seasonNumber: 1, contestants: [], episodes: [ep("e1", 1, "2030-06-02T00:00:00Z"), ep("e2", 2, "2030-06-09T00:00:00Z")] } as Season;
+    expect(getNextPredictableEpisode(before, "EPISODE", now, "TRAITORS")).toBeNull();
+    expect(getNextPredictableEpisode(before, "EPISODE", now)?.id).toBe("e1");
+    const after = { ...before, episodes: [ep("e1", 1, "2030-05-30T00:00:00Z"), ep("e2", 2, "2030-06-09T00:00:00Z")] } as Season;
+    expect(getNextPredictableEpisode(after, "EPISODE", now, "TRAITORS")?.id).toBe("e2");
   });
 });

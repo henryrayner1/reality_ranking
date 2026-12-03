@@ -1,6 +1,6 @@
 import type { Contestant, Episode, EliminationEntry, PredictionInsightsEpisode, Season, Team } from "./Constants";
 import { getTeamAsOf } from "./util";
-import { isPreSeasonOpen, isSeasonEnded } from "./episodeRankability";
+import { getFirstAirMs, isPreSeasonOpen, isSeasonEnded } from "./episodeRankability";
 
 // Kept in sync by hand with backend/src/utils/predictions.ts. If the two
 // drift, the page offers a prediction the server then rejects (or hides one
@@ -14,19 +14,24 @@ type PredictionEpisode = Pick<Episode, "airDate" | "isPreSeason" | "isFinale" | 
 // DAILY shows aren't supported.
 export const isPredictionOpen = (
   episode: PredictionEpisode,
-  season: { endDate?: string | null },
+  season: Parameters<typeof getFirstAirMs>[0] & { endDate?: string | null },
   rankingMode: string | undefined,
-  now: number = Date.now()
+  now: number = Date.now(),
+  format?: string
 ): boolean => {
   if (rankingMode === "DAILY") return false;
   if (episode.isPreSeason || !episode.airDate) return false;
   const airMs = new Date(episode.airDate).getTime();
   if (Number.isNaN(airMs) || now >= airMs) return false;
   if (isSeasonEnded(season, now)) return false;
+  // The Traitors: nothing is predictable until the first episode has aired.
+  // Before then the only prediction is the pre-season "who are the
+  // Traitors?" pick, so episode 1 never gets an elimination prediction.
+  if (format === "TRAITORS" && now < getFirstAirMs(season)) return false;
   return !!episode.isFinale || (episode.eliminationCount ?? 1) > 0;
 };
 
-// The Traitors: the pre-season "Who are the Traitors?" prediction is made on
+// The Traitors: the pre-season "Who will be the Traitors??" prediction is made on
 // the season's pre-season Episode row (episodeNumber 0), whose
 // eliminationCount is how many Traitors to pick. It's open while pre-season
 // ranking is (from the season's startDate until the first episode airs).
@@ -74,9 +79,10 @@ export const getRealEpisodes = (season: Season): Episode[] =>
 export const getNextPredictableEpisode = (
   season: Season,
   rankingMode: string | undefined,
-  now: number = Date.now()
+  now: number = Date.now(),
+  format?: string
 ): Episode | null =>
-  getRealEpisodes(season).find((e) => isPredictionOpen(e, season, rankingMode, now)) ?? null;
+  getRealEpisodes(season).find((e) => isPredictionOpen(e, season, rankingMode, now, format)) ?? null;
 
 // Episodes that have already aired (prediction window closed), newest first.
 export const getAiredEpisodes = (season: Season, now: number = Date.now()): Episode[] =>
@@ -279,7 +285,10 @@ export const getHistoryEpisodes = (
   show: { format?: string } | null | undefined,
   now: number = Date.now()
 ): Episode[] => {
-  const aired = getAiredEpisodes(season, now);
+  // A Traitors show's first episode never has a prediction (see
+  // isPredictionOpen), so it has no row.
+  const firstId = getRealEpisodes(season)[0]?.id;
+  const aired = getAiredEpisodes(season, now).filter((e) => show?.format !== "TRAITORS" || e.id !== firstId);
   const pre = getPreSeasonEpisode(season);
   const showPre = show?.format === "TRAITORS" && !!pre && !!season.startDate && !isPreSeasonOpen(season, now)
     && new Date(season.startDate).getTime() <= now;

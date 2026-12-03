@@ -7,38 +7,38 @@ datasource db {
 }
 
 model User {
-  id            String      @id @db.VarChar(6)
-  email         String      @unique
-  password      String
-  accountType   AccountType @default(USER)
-  rankings      Ranking[]
-  predictions   Prediction[]
-  createdAt     DateTime    @default(now())
-  updatedAt     DateTime    @updatedAt
+  id          String       @id @db.VarChar(6)
+  email       String       @unique
+  password    String
+  accountType AccountType  @default(USER)
+  rankings    Ranking[]
+  predictions Prediction[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
 }
 
 model Show {
-  id          String      @id @unique @default(cuid())
-  name        String
-  seasons     Season[]    @relation("ShowSeasons")
+  id              String      @id @unique @default(cuid())
+  name            String
+  seasons         Season[]    @relation("ShowSeasons")
   // The show's current season: what the Ranking, Insights and Predictions
   // pages show, and what DAILY episode creation and the homepage's
   // "Currently airing" group use. Null only for a show with no seasons.
   // Deleting it is handled in DELETE /api/shows/deleteSeason, which moves the
   // show to its highest-numbered remaining season.
-  currentSeasonId String? @unique
-  currentSeason   Season? @relation("CurrentSeason", fields: [currentSeasonId], references: [id], onDelete: SetNull)
-  network     String      @default("")
-  rankingMode RankingMode @default(EPISODE)
-  logoUrl     String?
+  currentSeasonId String?     @unique
+  currentSeason   Season?     @relation("CurrentSeason", fields: [currentSeasonId], references: [id], onDelete: SetNull)
+  network         String      @default("")
+  rankingMode     RankingMode @default(EPISODE)
+  logoUrl         String?
   // Predictions page shows contestants' full names instead of first names
   // (e.g. drag names like "Moh Dafok"). ContestantIcon is unaffected.
-  displayFullName Boolean @default(false)
+  displayFullName Boolean     @default(false)
   // TRAITORS turns on The Traitors' extras: Murdered/Banished eliminations
   // and each contestant's Faithful/Traitor team.
-  format      ShowFormat  @default(STANDARD)
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  format          ShowFormat  @default(STANDARD)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
 }
 
 model Season {
@@ -62,61 +62,64 @@ model Season {
 }
 
 model Contestant {
-  id          String       @id @unique @default(cuid())
-  name        String
-  seasonId    String
-  season      Season       @relation(fields: [seasonId], references: [id], onDelete: Cascade)
-  photoUrl    String       @default(".src/assets/contestant_placeholder.png")
-  elimination Elimination?
-  status      ContestantStatus @default(ACTIVE)
+  id                 String           @id @unique @default(cuid())
+  name               String
+  seasonId           String
+  season             Season           @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  photoUrl           String           @default(".src/assets/contestant_placeholder.png")
+  elimination        Elimination?
+  status             ContestantStatus @default(ACTIVE)
   // First name is more than one word (e.g. "Thien An Nguyen"), so the icon
   // label shows the first two words instead of just the first.
-  firstNameHasSpace Boolean  @default(false)
+  firstNameHasSpace  Boolean          @default(false)
   // Name to use instead of their first name wherever a first name is shown
   // (icon label, Predictions page). Null = derive it from name.
-  nickname    String?
+  nickname           String?
   // The Traitors only: the team they ended the game on (null for other shows).
-  team        Team?
+  team               Team?
   // The Traitors only: the episode a Faithful was recruited as a Traitor in.
   // team is then TRAITOR; before this episode they were a Faithful.
   recruitedEpisodeId String?
-  recruitedEpisode   Episode? @relation("Recruited", fields: [recruitedEpisodeId], references: [id], onDelete: SetNull)
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  recruitedEpisode   Episode?         @relation("Recruited", fields: [recruitedEpisodeId], references: [id], onDelete: SetNull)
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
 
   @@unique([name, seasonId])
 }
 
 model Episode {
-  id              String        @id @default(cuid())
-  episodeNumber   Int           @default(autoincrement())
-  seasonId        String
-  eliminations    Elimination[]
-  rankings        Ranking[]
-  season          Season        @relation(fields: [seasonId], references: [id], onDelete: Cascade)
-  airDate         DateTime?
+  id               String        @id @default(cuid())
+  episodeNumber    Int           @default(autoincrement())
+  seasonId         String
+  eliminations     Elimination[]
+  rankings         Ranking[]
+  season           Season        @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  airDate          DateTime?
   // "YYYY-MM-DD" (America/New_York calendar day), set only on rows auto-created
   // for DAILY-mode shows. Null for ordinary admin-created EPISODE-mode rows.
-  dayKey          String?
+  dayKey           String?
   // True only for DAILY-mode rows created after the fact to fill a gap in the
   // day timeline (e.g. server downtime spanning multiple days) - never had a
   // real live ranking window, so rankings can never be submitted against them.
-  isBackfilled    Boolean       @default(false)
+  isBackfilled     Boolean       @default(false)
   // The season's single pre-season row (episodeNumber 0, no airDate/dayKey),
   // ranked before the first real episode airs. Created when the season gets
   // a startDate; never shown as an episode in Admin.
-  isPreSeason     Boolean       @default(false)
+  isPreSeason      Boolean       @default(false)
   // Set by an admin on the season's finale (at most one per season). Decides
   // which column shows "results pending", and the elimination routines only
   // record winner/placement results on this episode.
-  isFinale        Boolean       @default(false)
+  isFinale         Boolean       @default(false)
   // How many contestants leave in this episode (0 = no elimination). Users
   // predicting it must pick exactly this many. See utils/predictions.ts.
-  eliminationCount Int          @default(1)
-  predictions     Prediction[]
-  recruits        Contestant[]  @relation("Recruited")
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  eliminationCount Int           @default(1)
+  // The Traitors: how many of eliminationCount are murders (the rest are
+  // banishments). Murders and banishments are predicted separately.
+  murderCount      Int           @default(0)
+  predictions      Prediction[]
+  recruits         Contestant[]  @relation("Recruited")
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
 
   @@unique([seasonId, dayKey])
 }
@@ -135,11 +138,11 @@ model Elimination {
 }
 
 model Ranking {
-  id            String    @id @unique @db.VarChar(10)
+  id            String   @id @unique @db.VarChar(10)
   userId        String
-  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   episodeId     String
-  episode       Episode   @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  episode       Episode  @relation(fields: [episodeId], references: [id], onDelete: Cascade)
   type          RankType
   contestantIds String[]
   // The Traitors' Winner rankings only: the team predicted to win, whose
@@ -148,23 +151,25 @@ model Ranking {
   winningTeam   Team?
 }
 
-
 // A user's guess for an upcoming episode, editable until it airs. For an
 // ordinary episode contestantIds holds the eliminationCount picks (unordered);
 // for the finale it's the full predicted placement order, winner first, except
 // on a Traitors show, where the finale prediction is a team (see team).
 model Prediction {
-  id            String    @id @default(cuid())
+  id            String   @id @default(cuid())
   userId        String
-  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   episodeId     String
-  episode       Episode   @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  episode       Episode  @relation(fields: [episodeId], references: [id], onDelete: Cascade)
   contestantIds String[]
   // The Traitors' finale only: the team predicted to win (contestantIds is
   // then empty). Null for every other prediction.
   team          Team?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  // The Traitors: which of contestantIds are murder picks (the rest are
+  // banishment picks). Empty everywhere else.
+  murderIds     String[] @default([])
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   @@unique([userId, episodeId])
 }

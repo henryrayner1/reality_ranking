@@ -143,4 +143,19 @@ describe("AdminEpisodes", () => {
     expect(screen.getByText(/season has ended/)).toBeInTheDocument();
     expect(screen.getByText("Add episode", { selector: "button" })).toBeDisabled();
   });
+
+  it("sets murders and banishments separately on a Traitors show", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(util, "setEpisodeMurderBanishCounts").mockResolvedValue({} as any);
+    vi.spyOn(queries, "useShows").mockReturnValue({ data: [{ ...episodeShow, format: "TRAITORS" }], isLoading: false } as any);
+    vi.spyOn(queries, "useSeasons").mockReturnValue({
+      data: makeSeasons([{ id: "e1", episodeNumber: 1, seasonId: "se1", airDate: "2030-01-01T20:00:00.000Z", eliminationCount: 2, murderCount: 1 }]),
+      isLoading: false,
+    } as any);
+    renderWithProviders(<AdminEpisodes showId="s1" seasonId="se1" />);
+    expect(screen.queryByLabelText("Eliminations in episode 1")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Murders in episode 1")).toHaveValue("1");
+    await user.selectOptions(screen.getByLabelText("Banishments in episode 1"), "2");
+    expect(util.setEpisodeMurderBanishCounts).toHaveBeenCalledWith("e1", 1, 2);
+  });
 });
