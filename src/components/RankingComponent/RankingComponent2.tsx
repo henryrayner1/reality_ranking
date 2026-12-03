@@ -1,7 +1,7 @@
 import { AccountTypes, ShowFormats, type Contestant, type Episode, type Ranking, type RankType, type Team } from "../../utils/Constants";
 import { useEffect, useRef, useState } from "react";
 import { useSelector } from "react-redux";
-import { buildPastRankingColumn, getEliminatedThrough, getEliminationOrder, getWinnerTeamGroups, stackWinnerGroups, submitRankings, updateRanking } from "../../utils/util";
+import { buildPastRankingColumn, getEliminatedThrough, getEliminationOrder, getWinnerGroupTeam, getWinnerTeamGroups, splitByWinnerTeam, submitRankings, updateRanking } from "../../utils/util";
 import * as AdminUI from "../../utils/AdminComponents";
 import EpisodeComponent from "../Episode/Episode";
 import ContestantIcon from "../ContestantIcon/ContestantIcon";
@@ -18,6 +18,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEliminations, useShows, useShowTree, useUserRankings, userRankingsQueryKey } from "../../hooks/queries";
 import { slugifyShowName } from "../../utils/slug";
 import PageLoading from "../PageLoading/PageLoading";
+import TraitorsWinnerHelp from "../TraitorsWinnerHelp/TraitorsWinnerHelp";
+import { useMediaQuery } from "../../hooks/useMediaQuery";
 
 const emptyActiveEpisodesByType = (): Record<RankType, Set<string>> => ({
   FAVORITE: new Set<string>(),
@@ -30,14 +32,8 @@ const emptyActiveOrdersByType = (): Record<RankType, Record<string, string[]>> =
 });
 
 const TEAMS: Team[] = ["FAITHFUL", "TRAITOR"];
-
-// The Traitors' Winner column, top group first: the picked winner, or the
-// Faithfuls until a team is picked.
-const orderTeamGroups = (groups: Record<Team, string[]>, winningTeam: Team | null | undefined) => {
-  const top: Team = winningTeam ?? "FAITHFUL";
-  const other: Team = top === "FAITHFUL" ? "TRAITOR" : "FAITHFUL";
-  return [{ team: top, ids: groups[top] }, { team: other, ids: groups[other] }];
-};
+// The Traitors' Winner tab: one card per team, Traitors first.
+const TEAM_CARDS: Team[] = ["TRAITOR", "FAITHFUL"];
 
 const RankingComponent2 = () => {
   // Kept separate per RankType (rather than one shared Set/order map) so
@@ -61,11 +57,16 @@ const RankingComponent2 = () => {
   // The Traitors: the team picked to win in each active Winner column, by
   // episode id. Only set for columns split into two teams.
   const [winningTeamByEpisode, setWinningTeamByEpisode] = useState<Record<string, Team>>({});
+  // The Traitors' Winner cards: which team cards each active episode has been
+  // opened in. Opening one card doesn't open the other; an unopened card's
+  // players are submitted in their carried-over order.
+  const [activeCardsByEpisode, setActiveCardsByEpisode] = useState<Record<string, Team[]>>({});
 
   // Scrolled to the far right on load/whenever the episode columns change,
   // so an overflowing grid (see .ranking-grid's overflow-x:auto, RankingComponent.css)
   // defaults to showing the most recent episode instead of episode 1.
-  const gridRef = useRef<HTMLDivElement>(null);
+  // (Every grid in the panel: the Traitors' Winner tab has one per team card.)
+  const panelRef = useRef<HTMLDivElement>(null);
 
   const { showSlug } = useParams<{ showSlug: string }>();
   const navigate = useNavigate();
@@ -165,6 +166,7 @@ const RankingComponent2 = () => {
     setActiveEpisodesByType(emptyActiveEpisodesByType());
     setActiveOrdersByType(emptyActiveOrdersByType());
     setWinningTeamByEpisode({});
+    setActiveCardsByEpisode({});
     setEditingRanking(null);
   }, [currShow?.id]);
 
@@ -192,20 +194,29 @@ const RankingComponent2 = () => {
   // contestants/episodes yet" placeholder is showing instead).
   useEffect(() => {
     if (loadingFlag) return;
-    const grid = gridRef.current;
-    if (!grid) return;
-    grid.scrollLeft = grid.scrollWidth;
-  }, [loadingFlag, currSeason?.id, rankableEpisodes.length, currSeason?.contestants?.length]);
+    panelRef.current?.querySelectorAll<HTMLElement>(".ranking-grid").forEach((grid) => {
+      grid.scrollLeft = grid.scrollWidth;
+    });
+  }, [loadingFlag, currSeason?.id, rankableEpisodes.length, currSeason?.contestants?.length, rankingType]);
 
-  // The Traitors' Winner ranking: each team is ranked as its own group and
-  // the picked winner's group is stacked on top. Null for a column that
-  // isn't split (other shows, Favorite, pre-season, or only one team still
-  // has players, e.g. before any Traitor is marked in Admin).
+  // The Traitors' Winner ranking: each team is ranked in its own card,
+  // numbered from 1, plus a pick of which team wins; the server stacks the
+  // two orders (winner first) into the saved ranking. getTeamGroups is null
+  // for a column with no team pick (other shows, Favorite, pre-season, or
+  // only one team still has players, e.g. before any Traitor is marked).
   const isTraitorsShow = currShow?.format === ShowFormats.TRAITORS;
+  const teamCards = isTraitorsShow && rankingType === "WINNER";
   const getTeamGroups = (type: RankType, ids: string[], episode: Pick<Episode, "episodeNumber" | "isPreSeason">) =>
     isTraitorsShow && type === "WINNER" && !episode.isPreSeason && currSeason
       ? getWinnerTeamGroups(ids, episode.episodeNumber, currSeason)
       : null;
+
+  // Desktop stacks the tabs in the sidebar, where a tooltip above "Winner"
+  // would cover "Favorite"; it opens into the empty space to their left
+  // instead (flipping right if there's no room). On mobile the tabs are a row
+  // above the table, so it opens above them.
+  // (Above the early return below, like every hook here.)
+  const tabsStacked = useMediaQuery("(min-width: 801px)");
 
   if (loadingFlag) {
     return (
@@ -230,6 +241,11 @@ const RankingComponent2 = () => {
       return { ...prev, [rankingType]: rest };
     });
     if (rankingType === "WINNER") {
+      setActiveCardsByEpisode((prev) => {
+        const rest = { ...prev };
+        delete rest[episodeId];
+        return rest;
+      });
       setWinningTeamByEpisode((prev) => {
         const rest = { ...prev };
         delete rest[episodeId];
@@ -259,11 +275,13 @@ const RankingComponent2 = () => {
         const episode = rankableEpisodes.find((e) => e.id === episodeId);
         const groups = episode ? getTeamGroups(type, order, episode) : null;
         const winningTeam = groups ? winningTeamByEpisode[episodeId] : undefined;
+        // A Traitors Winner column is sent as one order per team card; the
+        // server stacks them.
+        const byTeam = isTraitorsShow && type === "WINNER" && episode && !episode.isPreSeason && currSeason;
         return {
           userId: user.id,
           episodeId,
-          // A split Traitors Winner column saves the winning team first.
-          rankings: groups && winningTeam ? stackWinnerGroups(groups, winningTeam) : order,
+          ...(byTeam ? { teamOrders: splitByWinnerTeam(order, episode.episodeNumber, currSeason) } : { rankings: order }),
           type,
           ...(winningTeam ? { winningTeam } : {}),
         };
@@ -273,6 +291,7 @@ const RankingComponent2 = () => {
     setActiveEpisodesByType(emptyActiveEpisodesByType());
     setActiveOrdersByType(emptyActiveOrdersByType());
     setWinningTeamByEpisode({});
+    setActiveCardsByEpisode({});
   };
 
   const checkPastRankings = (episodeId) => {
@@ -323,7 +342,11 @@ const RankingComponent2 = () => {
   const getEpisodeEliminatedIds = (episode: Episode) =>
     getEliminationOrder(currentSeasonEliminations, getEliminatedThrough(rankingType, episode.episodeNumber), getContestantName).reverse();
 
-  const activateEpisode = (episode: Episode) => {
+  const activateEpisode = (episode: Episode, team?: Team) => {
+    if (team) {
+      setActiveCardsByEpisode((prev) =>
+        prev[episode.id]?.includes(team) ? prev : { ...prev, [episode.id]: [...(prev[episode.id] ?? []), team] });
+    }
     setActiveEpisodesByType((prev) => {
       const newSet = new Set(prev[rankingType]);
       newSet.add(episode.id);
@@ -372,7 +395,24 @@ const RankingComponent2 = () => {
     return createdAtMs <= new Date(episode.airDate).getTime();
   };
 
-  const pastRankingsElements = (ranking: Ranking, episode: Episode) => {
+  // The Traitors' Winner cards: which card a player is in as of an episode
+  // (no team set counts as Faithful), and filler cells so every column of a
+  // card has the card's row count.
+  const teamOfId = (id: string, episodeNumber: number): Team => {
+    const contestant = currSeason?.contestants?.find((c) => c.id === id);
+    return contestant && currSeason ? getWinnerGroupTeam(contestant, episodeNumber, currSeason) : "FAITHFUL";
+  };
+  const onTeam = (team: Team | undefined, episodeNumber: number) => (id: string) => !team || teamOfId(id, episodeNumber) === team;
+  const blankCells = (count: number, key: string) =>
+    Array.from({ length: Math.max(0, count) }, (_, index) => <div key={`${key}-${index}`} className="cell" />);
+  // A card's new order, put back into the column's whole order.
+  const mergeTeamOrder = (full: string[], team: Team, teamOrder: string[], episodeNumber: number) =>
+    [...teamOrder, ...full.filter((id) => teamOfId(id, episodeNumber) !== team)];
+  const winnerHeadingClass = (team: Team | undefined, picked: Team | null | undefined) =>
+    team && picked === team ? "episode-heading-winner" : undefined;
+
+  // `team`/`rows`: render only that team's players, padded to the card's rows.
+  const pastRankingsElements = (ranking: Ranking, episode: Episode, team?: Team, rows?: number) => {
     const episodeNumber = episode.episodeNumber;
     const seasonContestantIds = currSeason?.contestants?.map((contestant) => contestant.id) ?? [];
     const eligibleContestantIds = (currSeason?.contestants ?? [])
@@ -380,6 +420,9 @@ const RankingComponent2 = () => {
       .map((contestant) => contestant.id);
     const columnEntries = buildPastRankingColumn(ranking, episodeNumber, currentSeasonEliminations, seasonContestantIds, eligibleContestantIds, getContestantName);
     const heading = formatEpisodeHeading(episodeNumber);
+    const inTeam = onTeam(team, episodeNumber);
+    const shownEntries = team ? columnEntries.filter((entry) => entry.contestantId && inTeam(entry.contestantId)) : columnEntries;
+    const cellCount = rows ?? columnEntries.length;
 
     // Admin edit: the column becomes draggable, starting from what it shows
     // (so a Favorite column already includes whoever went home that episode).
@@ -392,24 +435,26 @@ const RankingComponent2 = () => {
       .filter((entry) => entry.contestantId && entry.eliminated)
       .map((entry) => entry.contestantId as string);
     if (editingRanking?.id === ranking.id) {
-      const editGroups = getTeamGroups(rankingType, editingRanking.order, episode);
+      const editOrder = editingRanking.order.filter(inTeam);
+      const editLocked = lockedIds.filter(inTeam);
       return [
         <EpisodeComponent
           key={`${ranking.id}-editing`}
           currEpisode={episode}
           isActive
-          activeContestants={editGroups ? stackWinnerGroups(editGroups, editingRanking.winningTeam ?? "FAITHFUL") : editingRanking.order}
-          eliminatedContestants={lockedIds}
-          onReorder={(order) => setEditingRanking({ ...editingRanking, order })}
+          activeContestants={editOrder}
+          eliminatedContestants={editLocked}
+          onReorder={(order) => setEditingRanking({
+            ...editingRanking,
+            order: team ? mergeTeamOrder(editingRanking.order, team, order, episodeNumber) : order,
+          })}
           onActivate={() => {}}
           contestants={currSeason?.contestants ?? []}
           season={currSeason}
           show={currShow}
-          teamGroups={editGroups ? orderTeamGroups(editGroups, editingRanking.winningTeam) : undefined}
+          headingClassName={winnerHeadingClass(team, editingRanking.winningTeam)}
         />,
-        ...Array.from({ length: Math.max(0, columnEntries.length - editingRanking.order.length - lockedIds.length) }, (_, index) => (
-          <div key={`${ranking.id}-editing-blank-${index}`} className="cell" />
-        )),
+        ...blankCells(cellCount - editOrder.length - editLocked.length, `${ranking.id}-editing-blank`),
       ];
     }
     // A finale column holds placements, not a ranking, so it isn't editable.
@@ -423,7 +468,7 @@ const RankingComponent2 = () => {
       canEdit ? (
         <button
           type="button"
-          className="episode-heading episode-heading-edit"
+          className={`episode-heading episode-heading-edit${team && ranking.winningTeam === team ? " episode-heading-winner" : ""}`}
           key={`${ranking.id}-heading`}
           title={`Edit this ${rankingType === "FAVORITE" ? "Favorite" : "Winner"} ranking`}
           aria-label={`Edit ${rankingType === "FAVORITE" ? "Favorite" : "Winner"} ranking for ${currShow?.rankingMode === "DAILY" ? "day" : "episode"} ${heading}`}
@@ -433,9 +478,13 @@ const RankingComponent2 = () => {
           }}
         >{heading}</button>
       ) : (
-        <div className="episode-heading" key={`${ranking.id}-heading`}>{heading}</div>
+        <div
+          className={`episode-heading${team && ranking.winningTeam === team ? " episode-heading-winner" : ""}`}
+          key={`${ranking.id}-heading`}
+          title={team && ranking.winningTeam === team ? "Picked to win" : undefined}
+        >{heading}</div>
       ),
-      ...columnEntries.map((entry, index) => (
+      ...shownEntries.map((entry, index) => (
         <div key={`${ranking.id}-${entry.contestantId ?? `blank-${index}`}`} className={`cell${entry.eliminated ? ' eliminated-episode' : ''}`}>
           {entry.contestantId && (
             <ContestantIcon
@@ -453,6 +502,7 @@ const RankingComponent2 = () => {
           )}
         </div>
       )),
+      ...blankCells(cellCount - shownEntries.length, `${ranking.id}-pad`),
     ];
   };
 
@@ -472,7 +522,7 @@ const RankingComponent2 = () => {
   // (isEliminated) so that real distinction isn't lost; everyone else in the
   // column renders dimmed (not fully grayed) to signal "not actually
   // submitted" without being indistinguishable from an eliminated cell.
-  const lockedEpisodeElements = (episode: Episode) => {
+  const lockedEpisodeElements = (episode: Episode, team?: Team, rows?: number) => {
     const episodeNumber = episode.episodeNumber;
     const seasonContestantIds = currSeason?.contestants?.map((contestant) => contestant.id) ?? [];
     const eligibleContestantIds = (currSeason?.contestants ?? [])
@@ -483,9 +533,11 @@ const RankingComponent2 = () => {
     const columnEntries = buildPastRankingColumn(syntheticRanking, episodeNumber, currentSeasonEliminations, seasonContestantIds, eligibleContestantIds, getContestantName);
     const heading = formatEpisodeHeading(episodeNumber);
     const awaitingResults = finalePending && episode.id === finaleEpisodeId;
+    const inTeam = onTeam(team, episodeNumber);
+    const shownEntries = team ? columnEntries.filter((entry) => entry.contestantId && inTeam(entry.contestantId)) : columnEntries;
     return [
       <div className="episode-heading" key={`${episode.id}-heading`}>{heading}</div>,
-      ...columnEntries.map((entry, index) => (
+      ...shownEntries.map((entry, index) => (
         <div key={`${episode.id}-${entry.contestantId ?? `blank-${index}`}`} className={`cell locked-episode${entry.eliminated ? ' eliminated-episode' : ''}`}>
           {entry.contestantId && (
             <ContestantIcon
@@ -507,10 +559,11 @@ const RankingComponent2 = () => {
           )}
         </div>
       )),
+      ...blankCells((rows ?? columnEntries.length) - shownEntries.length, `${episode.id}-pad`),
     ];
   };
 
-  // The Traitors: a "who wins?" choice for one split Winner column.
+  // The Traitors: the pick of which team wins, for one split Winner column.
   const teamChoice = (label: string, value: Team | null | undefined, onChange: (team: Team) => void) => (
     <div className="team-choice" role="group" aria-label={label}>
       {TEAMS.map((team) => (
@@ -520,7 +573,7 @@ const RankingComponent2 = () => {
           aria-pressed={value === team}
           className={`team-choice-option team-choice-${team.toLowerCase()}${value === team ? " team-choice-selected" : ""}`}
           onClick={() => onChange(team)}
-        >{team === "FAITHFUL" ? "Faithfuls win" : "Traitors win"}</button>
+        >{team === "FAITHFUL" ? "Faithfuls" : "Traitors"}</button>
       ))}
     </div>
   );
@@ -528,9 +581,9 @@ const RankingComponent2 = () => {
   const columnLabel = (episode: Pick<Episode, "episodeNumber">) =>
     `${currShow?.rankingMode === "DAILY" ? "Day" : "Episode"} ${episode.episodeNumber}`;
 
-  // Above the grid: one choice per active split Winner column (on the Winner
-  // tab), or a reminder on the Favorite tab while any is missing, since
-  // Submit covers both tabs.
+  // Above the grid on the Favorite tab: a reminder while a Winner team pick
+  // is missing, since Submit covers both tabs. (On the Winner tab the pick
+  // sits with the active episodes, see seasonWinnerChoice.)
   const teamBar = (() => {
     const columns = splitWinnerColumns();
     if (columns.length === 0 || editingRanking) return null;
@@ -541,36 +594,41 @@ const RankingComponent2 = () => {
         </p>
       ) : null;
     }
-    return (
-      <div className="ranking-team-bar">
-        {columns.map(({ episode }) => (
-          <div key={episode.id} className="ranking-team-row">
-            <span className="ranking-team-label">{columnLabel(episode)}: who wins?</span>
-            {teamChoice(`Winning team for ${columnLabel(episode)}`, winningTeamByEpisode[episode.id], (team) =>
-              setWinningTeamByEpisode((prev) => ({ ...prev, [episode.id]: team }))
-            )}
-          </div>
-        ))}
-        <span className="ranking-team-hint">Rank each team on its own. The winning team goes on top.</span>
-      </div>
-    );
+    return null;
   })();
+
+  // The Traitors: under each active episode's chip on the Winner tab, the
+  // pick of which team wins (split columns only).
+  const splitWinnerIds = new Set(rankingType === "WINNER" ? splitWinnerColumns().map(({ episode }) => episode.id) : []);
+  const seasonWinnerChoice = (episode: Episode) => (
+    <div className="season-winner-choice">
+      <span className="season-winner-question">Who do you think will win the season?</span>
+      {teamChoice(`Winning team for ${columnLabel(episode)}`, winningTeamByEpisode[episode.id], (team) =>
+        setWinningTeamByEpisode((prev) => ({ ...prev, [episode.id]: team }))
+      )}
+    </div>
+  );
 
   const rankTypeTabs = <div className="rank-tabs">
     <div
       className={`rank-tab${rankingType == "FAVORITE" ? ' rank-tab-active' : ""}`}
       onClick={()=>setRankingType("FAVORITE")}
       data-tooltip-id="rank-type-tooltip"
-      data-tooltip-content="Order the contestants from favorite to least favorite"
+      data-tooltip-content="Rank everyone from your favorite to your least favorite."
     >Favorite</div>
     <div
       className={`rank-tab${rankingType == "WINNER" ? ' rank-tab-active' : ""}`}
       onClick={()=>setRankingType("WINNER")}
       data-tooltip-id="rank-type-tooltip"
-      data-tooltip-content="Order the contestants based on who you think will win the competition"
+      data-tooltip-content="Rank everyone by how likely you think they are to win the season."
     >Winner</div>
-    <Tooltip id="rank-type-tooltip" positionStrategy="fixed" style={{ maxWidth: "14rem" }} />
   </div>
+
+  // Outside .rank-tabs on purpose: that's a z-index stacking context, so a
+  // tooltip inside it painted under the grid's sticky Rank column whenever it
+  // flipped right over the table (e.g. Big Brother, too wide to leave room
+  // on the left).
+  const rankTypeTooltip = <Tooltip id="rank-type-tooltip" positionStrategy="fixed" place={tabsStacked ? "left" : "top"} delayShow={tabsStacked ? 250 : 0} style={{ maxWidth: "14rem", zIndex: 20 }} />;
 
   // DAILY-mode only: once a newer day has opened, an earlier day the current
   // user never submitted a ranking for is no longer first-submittable — only
@@ -585,53 +643,88 @@ const RankingComponent2 = () => {
   // those submissions too (hasLaterRanking in backend/src/routes/rankings.ts).
   const latestSubmittedEpisodeNumber = Math.max(-Infinity, ...pastRankingForType.map((r) => r.episode?.episodeNumber ?? -Infinity));
 
-  const rankingGrid = <div className="ranking-grid-wrapper">
+  // One episode's column: a past ranking, a locked column, or the draggable
+  // (or not yet activated) one. With `team`, only that team's card.
+  const episodeColumn = (episode: Episode, team?: Team, rows?: number) => {
+    const inPastRankings = checkPastRankings(episode.id);
+    if (inPastRankings) return pastRankingsElements(inPastRankings, episode, team, rows);
+    const isMissedDailyDay = currShow?.rankingMode === "DAILY" && episode.id !== latestRankableEpisodeId;
+    // Once the season's admin-set endDate passes, every not-yet-submitted
+    // episode locks the same way a missed daily day does (the server also
+    // rejects any submission for an ended season with 403).
+    // A pre-season ranking can only be submitted until the first episode airs.
+    const preSeasonLocked = !!episode.isPreSeason && !isPreSeasonOpen(currSeason);
+    const skippedPast = episode.episodeNumber < latestSubmittedEpisodeNumber;
+    if (episode.isBackfilled || isMissedDailyDay || preSeasonLocked || skippedPast || seasonEnded) return lockedEpisodeElements(episode, team, rows);
+    const isActive = activeEpisodes.has(episode.id) && (!team || !!activeCardsByEpisode[episode.id]?.includes(team));
+    const inTeam = onTeam(team, episode.episodeNumber);
+    const allEliminatedIds = getEpisodeEliminatedIds(episode);
+    const eliminatedIds = allEliminatedIds.filter(inTeam);
+    const order = activeOrdersByType[rankingType][episode.id] ?? getLastRankingNames(episode.episodeNumber).filter((id) => !allEliminatedIds.includes(id));
+    const shownOrder = order.filter(inTeam);
+    return [
+      <EpisodeComponent
+        currEpisode={episode}
+        key={`episode-${episode.episodeNumber}`}
+        isActive={isActive}
+        activeContestants={shownOrder}
+        eliminatedContestants={eliminatedIds}
+        onReorder={(newOrder) => reorderActiveEpisode(episode.id, team ? mergeTeamOrder(order, team, newOrder, episode.episodeNumber) : newOrder)}
+        onActivate={() => activateEpisode(episode, team)}
+        contestants={currSeason?.contestants}
+        season={currSeason}
+        show={currShow}
+        rowCount={rows}
+        headingClassName={winnerHeadingClass(team, winningTeamByEpisode[episode.id])}
+      />,
+      ...(isActive && rows != null ? blankCells(rows - shownOrder.length - eliminatedIds.length, `episode-${episode.id}-pad`) : []),
+    ];
+  };
+
+  // The ranking table: a Rank column numbered 1..rows, then one column per
+  // episode. The Traitors' Winner tab has one per team card instead.
+  const rankingGridFor = (rows: number, team?: Team) => <div className="ranking-grid-wrapper">
     {/* Overlaid on top of the scrolling grid (not part of its scroll
         content), so it's trivially centered within whatever's currently
         visible — no need to track scroll position at all. */}
     <div className="episode-title-overlay">{currShow?.rankingMode === "DAILY" ? "Day" : "Episode"}</div>
-    <div className="ranking-grid" ref={gridRef} style={{gridTemplateColumns: `repeat(${rankableEpisodes.length + 1}, 2.5rem) 1fr`, gridTemplateRows: `1fr 1.25rem repeat(${currSeason?.contestants?.length}, 1fr)`}}>
+    <div className="ranking-grid" style={{gridTemplateColumns: `repeat(${rankableEpisodes.length + 1}, 2.5rem) 1fr`, gridTemplateRows: `1fr 1.25rem repeat(${rows}, 1fr)`}}>
     <div className="grid-heading rank-column-cell">Rank</div>
     <div className="episode-heading rank-column-cell rank-spacer"></div>
-    {currSeason?.contestants?.map((contestant, index) => {
+    {Array.from({ length: rows }, (_, index) => (
+      <div key={`rank-${index+1}`} className="grid-item rank-column-cell">
+        {index + 1}
+      </div>
+    ))}
+    <div className="grid-heading" style={{ gridColumn: `span ${rankableEpisodes.length + 1}` }}></div>
+      {rankableEpisodes.map((episode) => episodeColumn(episode, team, team ? rows : undefined))}
+    </div>
+  </div>;
+
+  const rankingGrid = rankingGridFor(currSeason?.contestants?.length ?? 0);
+
+  // The Traitors' Winner tab: a card per team, each its own table with its
+  // own 1..n ranks. A card's rows are the most players it has in any column
+  // (recruits move to the Traitors card from their recruitment episode).
+  const teamCardRows = (team: Team) =>
+    Math.max(0, ...rankableEpisodes.map((episode) =>
+      (currSeason?.contestants ?? []).filter((c) => teamOfId(c.id, episode.episodeNumber) === team).length));
+  const teamCardsView = <>
+  <TraitorsWinnerHelp />
+  <div className="team-cards">
+    {TEAM_CARDS.map((team) => {
+      const rows = teamCardRows(team);
       return (
-        <div key={`rank-${index+1}`} className="grid-item rank-column-cell">
-          {index + 1}
-        </div>
+        <section key={team} className={`team-card team-card-${team.toLowerCase()}`} aria-label={team === "TRAITOR" ? "Traitors ranking" : "Faithfuls ranking"}>
+          <h3 className="team-card-title">{team === "TRAITOR" ? "Traitors" : "Faithfuls"}</h3>
+          {rows === 0
+            ? <p className="team-card-empty">{team === "TRAITOR" ? "No Traitors have been revealed yet." : "No Faithfuls left."}</p>
+            : rankingGridFor(rows, team)}
+        </section>
       );
     })}
-    <div className="grid-heading" style={{ gridColumn: `span ${rankableEpisodes.length + 1}` }}></div>
-      {rankableEpisodes.map((episode) => {
-        const inPastRankings = checkPastRankings(episode.id);
-        if (inPastRankings) return pastRankingsElements(inPastRankings, episode);
-        const isMissedDailyDay = currShow?.rankingMode === "DAILY" && episode.id !== latestRankableEpisodeId;
-        // Once the season's admin-set endDate passes, every not-yet-submitted
-        // episode locks the same way a missed daily day does (the server also
-        // rejects any submission for an ended season with 403).
-        // A pre-season ranking can only be submitted until the first episode airs.
-        const preSeasonLocked = !!episode.isPreSeason && !isPreSeasonOpen(currSeason);
-        const skippedPast = episode.episodeNumber < latestSubmittedEpisodeNumber;
-        if (episode.isBackfilled || isMissedDailyDay || preSeasonLocked || skippedPast || seasonEnded) return lockedEpisodeElements(episode);
-        const isActive = activeEpisodes.has(episode.id);
-        const eliminatedIds = getEpisodeEliminatedIds(episode);
-        const order = activeOrdersByType[rankingType][episode.id] ?? getLastRankingNames(episode.episodeNumber).filter((id) => !eliminatedIds.includes(id));
-        const groups = getTeamGroups(rankingType, order, episode);
-        const pickedTeam = winningTeamByEpisode[episode.id];
-        return <EpisodeComponent
-              currEpisode={episode}
-              key={`episode-${episode.episodeNumber}`}
-              isActive={isActive}
-              activeContestants={groups ? stackWinnerGroups(groups, pickedTeam ?? "FAITHFUL") : order}
-              teamGroups={groups ? orderTeamGroups(groups, pickedTeam) : undefined}
-              eliminatedContestants={eliminatedIds}
-              onReorder={(newOrder) => reorderActiveEpisode(episode.id, newOrder)}
-              onActivate={() => activateEpisode(episode)}
-              contestants={currSeason?.contestants}
-              season={currSeason}
-              show={currShow}/>;
-      })}
-    </div>
   </div>
+  </>;
 
   // The team groups of the ranking being edited, if it's a split Traitors
   // Winner column.
@@ -643,9 +736,53 @@ const RankingComponent2 = () => {
   const rowCount = currSeason?.contestants?.length ?? 0;
   const episodeCount = rankableEpisodes.length;
 
+  // The table is at least as wide as the Rank column plus one column per
+  // episode entered in Admin (pre-season row excluded), up to 20, so it
+  // doesn't start narrow and grow every week as episodes air. Spare width
+  // goes to the grid's trailing 1fr column. Never wider than the
+  // row minus the 7rem sidebar and 1rem gap.
+  const adminEpisodeCount = currSeason?.episodes?.filter((e) => !e.isPreSeason).length ?? 0;
+  const tableMinWidth = `calc(${(Math.min(adminEpisodeCount, 20) + 1) * 2.5}rem + 2px)`;
+  // On a Traitors show both tabs get the Winner tab's width (the how-to box's
+  // 40rem, or the two team cards side by side if wider), so switching tabs
+  // doesn't resize the table. A card is its grid (Rank + one column per
+  // Winner episode, which never includes pre-season, plus the 2px grid
+  // border) plus 1.2rem padding and 3px border; the cards have a 0.75rem gap.
+  const winnerEpisodeCount = rankableEpisodes.filter((e) => !e.isPreSeason).length;
+  const winnerSectionShown = isTraitorsShow && rowCount > 0 && winnerEpisodeCount > 0;
+  const teamCardWidth = `(${(winnerEpisodeCount + 1) * 2.5 + 1.2}rem + 5px)`;
+  const winnerSectionWidth = `max(40rem, 2 * ${teamCardWidth} + 0.75rem)`;
+  const panelMinWidth = `min(100% - 8rem, ${winnerSectionShown ? `max(${tableMinWidth}, ${winnerSectionWidth})` : tableMinWidth})`;
+
+  // Desktop: the tabs and the "⊗ Episode N" chips sit in a column to the left
+  // of the table. On mobile the sidebar is display: contents and CSS `order`
+  // puts the tabs above the table and the chips below it.
+  const activeEpisodeChips = <div className="active-episodes-container">
+          {[...activeEpisodes].map((episodeId) => {
+            const episode = rankableEpisodes.find(e => e.id === episodeId);
+            const label = episode?.isPreSeason ? "Pre-season" : `${currShow?.rankingMode === "DAILY" ? "Day" : "Episode"} ${episode?.episodeNumber ?? ""}`;
+            const chip = (
+              <button type="button" className="remove-button px-2 text-xs" key={episodeId} aria-label={`Remove ${label}`} onClick={()=>removeActiveEpisode(episodeId)}>
+                <svg className="remove-button-icon" viewBox="0 0 16 16" aria-hidden="true">
+                  <circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" strokeWidth="1.4" />
+                  <path d="M5.5 5.5l5 5M10.5 5.5l-5 5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                </svg>
+                {label}
+              </button>
+            );
+            return episode && splitWinnerIds.has(episodeId) && !editingRanking
+              ? <div className="active-episode-group" key={episodeId}>{chip}{seasonWinnerChoice(episode)}</div>
+              : chip;
+          })}
+        </div>;
+
   const rankingContainer = <div className="ranking-container">
-      <div className="ranking-panel">
+      <div className="ranking-sidebar">
         {rankTypeTabs}
+        {rankTypeTooltip}
+        {activeEpisodeChips}
+      </div>
+      <div className="ranking-panel" ref={panelRef} style={{ minWidth: panelMinWidth }}>
         {teamBar}
         {editingRanking && (
           <div className="ranking-edit-bar" role="status">
@@ -664,9 +801,13 @@ const RankingComponent2 = () => {
                 size="sm"
                 disabled={updateRankingMutation.isPending || (!!editGroupsFor(editingRanking) && !editingRanking.winningTeam)}
                 onClick={() => {
-                  const groups = editGroupsFor(editingRanking);
-                  updateRankingMutation.mutate(groups && editingRanking.winningTeam
-                    ? { id: editingRanking.id, contestantIds: stackWinnerGroups(groups, editingRanking.winningTeam), winningTeam: editingRanking.winningTeam }
+                  // A Traitors Winner ranking is sent by team; the server stacks it.
+                  updateRankingMutation.mutate(teamCards && currSeason
+                    ? {
+                        id: editingRanking.id,
+                        teamOrders: splitByWinnerTeam(editingRanking.order, editingRanking.episodeNumber, currSeason),
+                        ...(editGroupsFor(editingRanking) ? { winningTeam: editingRanking.winningTeam } : {}),
+                      }
                     : { id: editingRanking.id, contestantIds: editingRanking.order });
                 }}
               >{updateRankingMutation.isPending ? "Saving..." : "Save"}</AdminUI.PrimaryButton>
@@ -681,15 +822,8 @@ const RankingComponent2 = () => {
                   ? "Winner rankings open once the season starts and the Traitors are revealed."
                   : currShow?.rankingMode === "DAILY" ? "Ranking opens once the season premieres." : "No episodes have been added to this season yet."
               }</p>
-            : rankingGrid}
+            : teamCards ? teamCardsView : rankingGrid}
       </div>
-      <div className="active-episodes-container">
-          {[...activeEpisodes].map((episodeId) => {
-            const episode = rankableEpisodes.find(e => e.id === episodeId);
-            const label = episode?.isPreSeason ? "Pre-season" : `${currShow?.rankingMode === "DAILY" ? "Day" : "Episode"} ${episode?.episodeNumber ?? ""}`;
-            return <div className="remove-button px-2 text-xs" key={episodeId} onClick={()=>removeActiveEpisode(episodeId)}>X {label}</div>;
-          })}
-        </div>
       </div>
 
   const topBar = <div className="ranking-top-bar">

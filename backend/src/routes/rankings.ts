@@ -2,7 +2,7 @@ import { PrismaClient, type RankType } from "@prisma/client";
 import { Router } from "express";
 import { requireAdmin, requireUser } from "../utils/auth.js";
 import { isPreSeasonOpen, isRankableNow, isSeasonEnded } from "../utils/episodeRankability.js";
-import { checkWinningTeam } from "../utils/traitorsWinner.js";
+import { checkWinningTeam, stackTeamOrders } from "../utils/traitorsWinner.js";
 
 // A stored ranking's order with its episode's eliminations applied, so old and
 // new submissions average the same way. FAVORITE: anyone who went home that
@@ -316,7 +316,7 @@ export default function rankingsRouter(prisma: PrismaClient) {
       });
     }
 
-    let rankingRows: { id: string; userId: string; episodeId: string; type: RankType; contestantIds: string[]; winningTeam?: unknown }[];
+    let rankingRows: { id: string; userId: string; episodeId: string; type: RankType; contestantIds: string[]; winningTeam?: unknown; teamOrders?: unknown }[];
     try {
       rankingRows = body.rankingsList.map((ranking: any) => {
         if (
@@ -324,9 +324,9 @@ export default function rankingsRouter(prisma: PrismaClient) {
           typeof ranking.userId !== "string" ||
           !ranking.episodeId ||
           typeof ranking.episodeId !== "string" ||
-          !ranking.rankings ||
-          !Array.isArray(ranking.rankings) ||
-          ranking.rankings.length === 0
+          // The Traitors' Winner ranking may send teamOrders instead.
+          (ranking.teamOrders == null &&
+            (!ranking.rankings || !Array.isArray(ranking.rankings) || ranking.rankings.length === 0))
         ) {
           throw new Error(
             "Each ranking must have userId (string), episodeId (string), and rankings (non-empty array)"
@@ -337,8 +337,9 @@ export default function rankingsRouter(prisma: PrismaClient) {
           userId: ranking.userId,
           episodeId: ranking.episodeId,
           type: ranking.type as RankType,
-          contestantIds: [...new Set(ranking.rankings as string[])],
+          contestantIds: ranking.teamOrders == null ? [...new Set(ranking.rankings as string[])] : [],
           winningTeam: ranking.winningTeam,
+          teamOrders: ranking.teamOrders,
         };
       });
     } catch (error) {
@@ -379,8 +380,17 @@ export default function rankingsRouter(prisma: PrismaClient) {
     }
 
     const data = [];
-    for (const r of rankingRows) {
-      const team = resolveWinningTeam(r, episodeById.get(r.episodeId)!);
+    for (const { teamOrders, ...r } of rankingRows) {
+      const episode = episodeById.get(r.episodeId)!;
+      if (teamOrders != null) {
+        if (r.type !== "WINNER" || episode.isPreSeason || episode.season.show.format !== "TRAITORS") {
+          return res.status(400).json({ error: "Only a Traitors show's Winner ranking is sent by team" });
+        }
+        const stacked = stackTeamOrders(teamOrders, r.winningTeam, episode.episodeNumber, episode.season);
+        if ("error" in stacked) return res.status(400).json({ error: stacked.error });
+        r.contestantIds = stacked.contestantIds;
+      }
+      const team = resolveWinningTeam(r, episode);
       if ("error" in team) return res.status(400).json({ error: team.error });
       data.push({ ...r, winningTeam: team.winningTeam });
     }
@@ -414,16 +424,21 @@ export default function rankingsRouter(prisma: PrismaClient) {
   // that season's roster, with no repeats.
   router.patch("/:id", requireAdmin(prisma), async (req, res) => {
     const { id } = req.params;
-    const { contestantIds, winningTeam } = req.body ?? {};
-    if (
-      !Array.isArray(contestantIds) ||
-      contestantIds.length === 0 ||
-      !contestantIds.every((c) => typeof c === "string")
-    ) {
-      return res.status(400).json({ error: "contestantIds must be a non-empty array of ids" });
-    }
-    if (new Set(contestantIds).size !== contestantIds.length) {
-      return res.status(400).json({ error: "contestantIds must not repeat a contestant" });
+    const { winningTeam, teamOrders } = req.body ?? {};
+    let { contestantIds } = req.body ?? {};
+    // The Traitors' Winner ranking may be sent as teamOrders instead, stacked
+    // below once the ranking's episode is known (stackTeamOrders checks it).
+    if (teamOrders == null) {
+      if (
+        !Array.isArray(contestantIds) ||
+        contestantIds.length === 0 ||
+        !contestantIds.every((c) => typeof c === "string")
+      ) {
+        return res.status(400).json({ error: "contestantIds must be a non-empty array of ids" });
+      }
+      if (new Set(contestantIds).size !== contestantIds.length) {
+        return res.status(400).json({ error: "contestantIds must not repeat a contestant" });
+      }
     }
     const ranking = await prisma.ranking.findUnique({
       where: { id },
@@ -440,6 +455,19 @@ export default function rankingsRouter(prisma: PrismaClient) {
       },
     });
     if (!ranking) return res.status(404).json({ error: "Ranking not found" });
+    if (teamOrders != null) {
+      if (ranking.type !== "WINNER" || ranking.episode.isPreSeason || ranking.episode.season.show.format !== "TRAITORS") {
+        return res.status(400).json({ error: "Only a Traitors show's Winner ranking is sent by team" });
+      }
+      const stacked = stackTeamOrders(
+        teamOrders,
+        winningTeam === undefined ? ranking.winningTeam : winningTeam,
+        ranking.episode.episodeNumber,
+        ranking.episode.season
+      );
+      if ("error" in stacked) return res.status(400).json({ error: stacked.error });
+      contestantIds = stacked.contestantIds;
+    }
     const roster = new Set(ranking.episode.season.contestants.map((c) => c.id));
     if (!contestantIds.every((c: string) => roster.has(c))) {
       return res.status(400).json({ error: "Every contestant must be on this season's roster" });
