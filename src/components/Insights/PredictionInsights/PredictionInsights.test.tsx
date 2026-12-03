@@ -127,7 +127,7 @@ describe("PredictionInsights", () => {
       { episodeId: "pre", episodeNumber: 0, isFinale: false, isPreSeason: true, predictorCount: 4, votes: { a: 3, c: 3, d: 1, b: 1 } },
     ];
     render(<PredictionInsights currSeason={traitorsSeason} currShow={{ ...show, format: "TRAITORS" }} insights={data} loadingFlag={false} />);
-    const row = rowFor("Pre-season");
+    const row = rowFor("Episode 1");
     const most = within(row).getByText("Most predicted Traitors").parentElement as HTMLElement;
     expect(within(most).getByText("Ann")).toBeInTheDocument();
     expect(within(most).getByText("Cal")).toBeInTheDocument();
@@ -135,5 +135,24 @@ describe("PredictionInsights", () => {
     const actual = within(row).getByText("Traitors").parentElement as HTMLElement;
     expect(within(actual).getByText("Ann")).toBeInTheDocument();
     expect(within(actual).getByText("Bea")).toBeInTheDocument();
+  });
+
+  it("ranks The Traitors' murder and banishment picks separately", () => {
+    const traitorsSeason = {
+      ...season,
+      episodes: [{ id: "e1", episodeNumber: 1, seasonId: "se1", airDate: past(14), eliminations: [] },
+        { id: "e2", episodeNumber: 2, seasonId: "se1", airDate: past(7), eliminationCount: 2, murderCount: 1, eliminations: [] }],
+    } as unknown as Season;
+    const data: PredictionInsightsEpisode[] = [
+      { episodeId: "e2", episodeNumber: 2, isFinale: false, predictorCount: 4, votes: { a: 4, b: 3, c: 1 }, murderVotes: { a: 3, b: 1 } },
+    ];
+    render(<PredictionInsights currSeason={traitorsSeason} currShow={{ ...show, format: "TRAITORS" }} insights={data} loadingFlag={false} />);
+    const row = rowFor("Episode 2");
+    const murdered = within(row).getByText("Most predicted to be murdered").parentElement as HTMLElement;
+    expect(within(murdered).getByText("Ann")).toBeInTheDocument();
+    expect(within(murdered).getByText("75%")).toBeInTheDocument();
+    const banished = within(row).getByText("Most predicted to be banished").parentElement as HTMLElement;
+    expect(within(banished).getByText("Bea")).toBeInTheDocument();
+    expect(within(banished).getByText("50%")).toBeInTheDocument();
   });
 });

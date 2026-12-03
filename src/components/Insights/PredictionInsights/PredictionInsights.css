@@ -58,3 +58,14 @@
     flex-wrap: wrap;
   }
 }
+
+/* The Traitors: "to be murdered" above "to be banished" in one column. */
+.insights-typed-tops {
+  gap: 0.75rem;
+}
+
+.insights-typed-top {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}

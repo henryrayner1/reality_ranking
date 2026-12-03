@@ -31,6 +31,9 @@ export interface Episode {
   // How many contestants leave in this episode (0 = none); a prediction for
   // it must pick exactly this many. Defaults to 1 server-side.
   eliminationCount?: number;
+  // The Traitors: how many of eliminationCount are murders (the rest are
+  // banishments); each is predicted separately.
+  murderCount?: number;
   eliminations?: Elimination[];
 }
 
@@ -44,6 +47,9 @@ export interface Prediction {
   // The Traitors' finale only: the team predicted to win (contestantIds is
   // then empty).
   team?: Team | null;
+  // The Traitors: which of contestantIds are murder picks (the rest are
+  // banishment picks).
+  murderIds?: string[];
   updatedAt: string;
 }
 
@@ -235,7 +241,7 @@ export interface PredictionInsightsEpisode {
   episodeId: string;
   episodeNumber: number;
   isFinale: boolean;
-  // The Traitors' pre-season "Who are the Traitors?" picks (episodeNumber 0);
+  // The Traitors' pre-season "Who will be the Traitors?" picks (episodeNumber 0);
   // votes count how often each contestant was picked as a Traitor.
   isPreSeason?: boolean;
   predictorCount: number;
@@ -246,6 +252,9 @@ export interface PredictionInsightsEpisode {
   // Traitors finale only: how many predicted each team to win (votes and
   // placementVotes are then empty).
   teamVotes?: Record<Team, number>;
+  // Traitors episodes with murders: how often each contestant was picked to
+  // be murdered; their banishment picks are votes minus these.
+  murderVotes?: Record<string, number>;
 }
 
 export interface InsightsResponse {

@@ -47,7 +47,7 @@ export default function episodesRouter(prisma: PrismaClient) {
   router.post("/create", requireAdmin(prisma), async (req, res) => {
     const randomId = Math.random().toString(36).slice(2, 8).toLowerCase();
     const body = req.body;
-    const season = await prisma.season.findUnique({ where: { id: body.seasonId }, select: { endDate: true } });
+    const season = await prisma.season.findUnique({ where: { id: body.seasonId }, select: { endDate: true, show: { select: { format: true } } } });
     if (!season) {
       return res.status(404).json({ error: "Season not found" });
     }
@@ -72,7 +72,10 @@ export default function episodesRouter(prisma: PrismaClient) {
         id: randomId,
         seasonId: body.seasonId,
         airDate: body.airDate,
-        episodeNumber: count + 1
+        episodeNumber: count + 1,
+        // The Traitors: a normal episode reveals one murder and has one
+        // banishment.
+        ...(season.show.format === "TRAITORS" ? { eliminationCount: 2, murderCount: 1 } : {}),
       },
     });
     res.json(episode);
@@ -102,7 +105,13 @@ export default function episodesRouter(prisma: PrismaClient) {
   // pre-season row it's instead how many Traitors users pick pre-season.
   router.patch("/:id/eliminationCount", requireAdmin(prisma), async (req, res) => {
     const { id } = req.params;
-    const count = req.body.eliminationCount;
+    // The Traitors' episodes send { murderCount, banishCount } instead.
+    const split = req.body.murderCount !== undefined || req.body.banishCount !== undefined;
+    const murderCount = split ? req.body.murderCount : 0;
+    const count = split ? req.body.murderCount + req.body.banishCount : req.body.eliminationCount;
+    if (split && (![req.body.murderCount, req.body.banishCount].every((n) => Number.isInteger(n) && n >= 0 && n <= 10))) {
+      return res.status(400).json({ error: "murderCount and banishCount must be whole numbers from 0 to 10" });
+    }
     if (!Number.isInteger(count) || count < 0 || count > 20) {
       return res.status(400).json({ error: "eliminationCount must be a whole number from 0 to 20" });
     }
@@ -113,9 +122,19 @@ export default function episodesRouter(prisma: PrismaClient) {
     if (!episode) return res.status(404).json({ error: "Episode not found" });
     if (episode.isPreSeason) {
       if (episode.season.show.format !== "TRAITORS") return res.status(400).json({ error: "The pre-season has no eliminations" });
+      if (split) return res.status(400).json({ error: "The pre-season has no murders or banishments" });
       if (count < 1) return res.status(400).json({ error: "Users must pick at least 1 Traitor" });
+    } else if (split && episode.season.show.format !== "TRAITORS") {
+      return res.status(400).json({ error: "Only a Traitors show has murders and banishments" });
     }
-    const updated = await prisma.episode.update({ where: { id }, data: { eliminationCount: count } });
+    // A plain eliminationCount keeps the murder count, capped at the new total.
+    const updated = await prisma.episode.update({
+      where: { id },
+      data: split ? { eliminationCount: count, murderCount } : { eliminationCount: count },
+    });
+    if (!split && updated.murderCount > count) {
+      return res.json(await prisma.episode.update({ where: { id }, data: { murderCount: count } }));
+    }
     res.json(updated);
   });
 

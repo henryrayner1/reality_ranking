@@ -17,7 +17,7 @@ export default function predictionsRouter(prisma: PrismaClient) {
     }
     const predictions = await prisma.prediction.findMany({
       where: { userId: res.locals.userId, episode: { seasonId } },
-      select: { id: true, episodeId: true, contestantIds: true, team: true, updatedAt: true },
+      select: { id: true, episodeId: true, contestantIds: true, team: true, murderIds: true, updatedAt: true },
     });
     res.json(predictions);
   });
@@ -55,7 +55,8 @@ export default function predictionsRouter(prisma: PrismaClient) {
       select: {
         contestantIds: true,
         team: true,
-        episode: { select: { id: true, episodeNumber: true, isFinale: true, isPreSeason: true } },
+        murderIds: true,
+        episode: { select: { id: true, episodeNumber: true, isFinale: true, isPreSeason: true, murderCount: true } },
       },
     });
 
@@ -71,6 +72,9 @@ export default function predictionsRouter(prisma: PrismaClient) {
       placementVotes?: Record<string, number[]>;
       // Traitors finale only: how many predicted each team to win.
       teamVotes?: { FAITHFUL: number; TRAITOR: number };
+      // Traitors episodes with murders: how often each contestant was picked
+      // to be murdered (their banishment picks are votes minus these).
+      murderVotes?: Record<string, number>;
     }>();
     for (const p of predictions) {
       const ep = p.episode;
@@ -80,6 +84,7 @@ export default function predictionsRouter(prisma: PrismaClient) {
         if (ep.isPreSeason) entry.isPreSeason = true;
         if (ep.isFinale && isTraitors) entry.teamVotes = { FAITHFUL: 0, TRAITOR: 0 };
         else if (ep.isFinale) entry.placementVotes = {};
+        else if (isTraitors && !ep.isPreSeason && ep.murderCount > 0) entry.murderVotes = {};
         byEpisode.set(ep.id, entry);
       }
       if (entry.teamVotes) {
@@ -101,6 +106,7 @@ export default function predictionsRouter(prisma: PrismaClient) {
       }
       const counted = ep.isFinale ? p.contestantIds.slice(0, 1) : p.contestantIds;
       for (const id of counted) entry.votes[id] = (entry.votes[id] ?? 0) + 1;
+      if (entry.murderVotes) for (const id of p.murderIds) entry.murderVotes[id] = (entry.murderVotes[id] ?? 0) + 1;
     }
 
     res.json([...byEpisode.values()].sort((a, b) => a.episodeNumber - b.episodeNumber));
@@ -109,6 +115,11 @@ export default function predictionsRouter(prisma: PrismaClient) {
   // Create or replace the user's prediction for an upcoming episode.
   router.put("/", requireUser(), async (req, res) => {
     const { episodeId, team } = req.body ?? {};
+    // The Traitors: which picks are murder picks (the rest are banishments).
+    const murderIds = req.body?.murderIds ?? [];
+    if (!Array.isArray(murderIds) || !murderIds.every((id) => typeof id === "string") || new Set(murderIds).size !== murderIds.length) {
+      return res.status(400).json({ error: "murderIds must be an array of distinct ids" });
+    }
     // A Traitors finale prediction is a team, with no contestants.
     const contestantIds = req.body?.contestantIds ?? (team ? [] : undefined);
     if (!episodeId || typeof episodeId !== "string") {
@@ -134,6 +145,7 @@ export default function predictionsRouter(prisma: PrismaClient) {
         isPreSeason: true,
         isFinale: true,
         eliminationCount: true,
+        murderCount: true,
         episodeNumber: true,
         season: {
           select: {
@@ -153,6 +165,9 @@ export default function predictionsRouter(prisma: PrismaClient) {
 
     // The Traitors' pre-season: pick who the Traitors are, exactly as many as
     // the pre-season row's eliminationCount, from the whole roster.
+    if ((episode.isPreSeason || episode.isFinale) && murderIds.length > 0) {
+      return res.status(400).json({ error: "Only an ordinary Traitors episode has murder picks" });
+    }
     if (episode.isPreSeason) {
       if (!isTraitorPicksOpen(episode, episode.season, episode.season.show)) {
         return res.status(403).json({ error: "Pre-season Traitor picks are closed" });
@@ -172,13 +187,13 @@ export default function predictionsRouter(prisma: PrismaClient) {
       const userId = res.locals.userId as string;
       const prediction = await prisma.prediction.upsert({
         where: { userId_episodeId: { userId, episodeId } },
-        create: { userId, episodeId, contestantIds, team: null },
-        update: { contestantIds, team: null },
-        select: { id: true, episodeId: true, contestantIds: true, team: true, updatedAt: true },
+        create: { userId, episodeId, contestantIds, team: null, murderIds: [] },
+        update: { contestantIds, team: null, murderIds: [] },
+        select: { id: true, episodeId: true, contestantIds: true, team: true, murderIds: true, updatedAt: true },
       });
       return res.json(prediction);
     }
-    if (!isPredictionOpen(episode, episode.season, episode.season.show.rankingMode)) {
+    if (!isPredictionOpen(episode, episode.season, episode.season.show.rankingMode, Date.now(), episode.season.show.format)) {
       return res.status(403).json({ error: "Predictions for this episode are closed" });
     }
 
@@ -191,9 +206,9 @@ export default function predictionsRouter(prisma: PrismaClient) {
       const userId = res.locals.userId as string;
       const prediction = await prisma.prediction.upsert({
         where: { userId_episodeId: { userId, episodeId } },
-        create: { userId, episodeId, contestantIds: [], team },
-        update: { contestantIds: [], team },
-        select: { id: true, episodeId: true, contestantIds: true, team: true, updatedAt: true },
+        create: { userId, episodeId, contestantIds: [], team, murderIds: [] },
+        update: { contestantIds: [], team, murderIds: [] },
+        select: { id: true, episodeId: true, contestantIds: true, team: true, murderIds: true, updatedAt: true },
       });
       return res.json(prediction);
     }
@@ -221,13 +236,22 @@ export default function predictionsRouter(prisma: PrismaClient) {
         .status(400)
         .json({ error: `Pick exactly ${episode.eliminationCount} contestant${episode.eliminationCount === 1 ? "" : "s"}` });
     }
+    // The Traitors: exactly murderCount of the picks are murder picks.
+    const murderCount = episode.season.show.format === "TRAITORS" && !episode.isFinale ? episode.murderCount : 0;
+    if (murderIds.length !== murderCount || !murderIds.every((id: string) => contestantIds.includes(id))) {
+      return res.status(400).json({
+        error: murderCount === 0
+          ? "This episode has no murder picks"
+          : `Pick exactly ${murderCount} contestant${murderCount === 1 ? "" : "s"} to be murdered, out of your picks`,
+      });
+    }
 
     const userId = res.locals.userId as string;
     const prediction = await prisma.prediction.upsert({
       where: { userId_episodeId: { userId, episodeId } },
-      create: { userId, episodeId, contestantIds, team: null },
-      update: { contestantIds, team: null },
-      select: { id: true, episodeId: true, contestantIds: true, team: true, updatedAt: true },
+      create: { userId, episodeId, contestantIds, team: null, murderIds },
+      update: { contestantIds, team: null, murderIds },
+      select: { id: true, episodeId: true, contestantIds: true, team: true, murderIds: true, updatedAt: true },
     });
     res.json(prediction);
   });

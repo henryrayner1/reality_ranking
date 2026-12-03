@@ -1,4 +1,4 @@
-import { isPreSeasonOpen, isSeasonEnded } from "./episodeRankability.js";
+import { getFirstAirMs, isPreSeasonOpen, isSeasonEnded } from "./episodeRankability.js";
 
 // Kept in sync by hand with src/utils/predictions.ts on the frontend. If the
 // two drift, the page offers a prediction the server then rejects (or hides
@@ -17,19 +17,23 @@ type PredictionEpisode = {
 // DAILY shows aren't supported.
 export const isPredictionOpen = (
   episode: PredictionEpisode,
-  season: { endDate?: Date | string | null },
+  season: Parameters<typeof getFirstAirMs>[0] & { endDate?: Date | string | null },
   rankingMode: "EPISODE" | "DAILY",
-  now: number = Date.now()
+  now: number = Date.now(),
+  format?: string
 ): boolean => {
   if (rankingMode !== "EPISODE") return false;
   if (episode.isPreSeason || !episode.airDate) return false;
   const airMs = new Date(episode.airDate).getTime();
   if (Number.isNaN(airMs) || now >= airMs) return false;
   if (isSeasonEnded(season, now)) return false;
+  // The Traitors: nothing is predictable until the first episode has aired
+  // (the pre-season Traitor picks are the only prediction before then).
+  if (format === "TRAITORS" && now < getFirstAirMs(season)) return false;
   return !!episode.isFinale || (episode.eliminationCount ?? 1) > 0;
 };
 
-// The Traitors: the pre-season "Who are the Traitors?" prediction is made on
+// The Traitors: the pre-season "Who will be the Traitors??" prediction is made on
 // the season's pre-season Episode row (episodeNumber 0), whose
 // eliminationCount is how many Traitors to pick. It's open while pre-season
 // ranking is (from the season's startDate until the first episode airs).

@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { addEpisode, deleteEpisode, setEpisodeEliminationCount, setEpisodeFinale } from "../../../utils/util";
-import { RankingModes, type Episode } from "../../../utils/Constants";
+import { addEpisode, deleteEpisode, setEpisodeEliminationCount, setEpisodeFinale, setEpisodeMurderBanishCounts } from "../../../utils/util";
+import { RankingModes, ShowFormats, type Episode } from "../../../utils/Constants";
 import * as AdminUI from "../../../utils/AdminComponents";
 import { showsQueryKey, useSeasons, useShows } from "../../../hooks/queries";
 import { isSeasonEnded } from "../../../utils/episodeRankability";
@@ -34,6 +34,29 @@ const AdminEpisodes = ({ showId, seasonId }: AdminEpisodesProps) => {
         mutationFn: ({ episodeId, eliminationCount }: { episodeId: string; eliminationCount: number }) => setEpisodeEliminationCount(episodeId, eliminationCount),
         onSuccess: () => qc.invalidateQueries({ queryKey: showsQueryKey() }),
     })
+
+    // The Traitors: murders and banishments are set separately (their sum is
+    // the episode's eliminationCount).
+    const isTraitors = currShow?.format === ShowFormats.TRAITORS;
+    const setSplit = useMutation({
+        mutationFn: ({ episodeId, murderCount, banishCount }: { episodeId: string; murderCount: number; banishCount: number }) =>
+            setEpisodeMurderBanishCounts(episodeId, murderCount, banishCount),
+        onSuccess: () => qc.invalidateQueries({ queryKey: showsQueryKey() }),
+    })
+    const countSelect = (label: string, title: string, ariaLabel: string, value: number, disabled: boolean, onChange: (n: number) => void) => (
+        <label className="text-xs text-[#888] flex items-center gap-1" title={title}>
+            {label}
+            <select
+                aria-label={ariaLabel}
+                value={value}
+                disabled={disabled}
+                onChange={e => onChange(Number(e.target.value))}
+                className="border rounded px-1 py-0.5 text-xs"
+            >
+                {[0, 1, 2, 3, 4].map(n => <option key={n} value={n}>{n}</option>)}
+            </select>
+        </label>
+    )
 
     const formatDate = (d?: string) => d ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'TBD'
 
@@ -78,20 +101,18 @@ const AdminEpisodes = ({ showId, seasonId }: AdminEpisodesProps) => {
                     left={<><AdminUI.Avatar name={`E${ep.episodeNumber}`} rounded /><AdminUI.ItemInfo name={`Episode ${ep.episodeNumber}`} meta={`Season ${currSeason?.seasonNumber ?? '?'} · ${formatDate(ep.airDate)}`} /></>}
                     right={<>
                         {ep.isFinale && <AdminUI.Badge label="Finale" variant="purple" />}
-                        {!ep.isFinale && (
-                            <label className="text-xs text-[#888] flex items-center gap-1" title="How many contestants leave this episode (0 = no elimination)">
-                                Elims
-                                <select
-                                    aria-label={`Eliminations in episode ${ep.episodeNumber}`}
-                                    value={ep.eliminationCount ?? 1}
-                                    disabled={setCount.isPending}
-                                    onChange={e => setCount.mutate({ episodeId: ep.id, eliminationCount: Number(e.target.value) })}
-                                    className="border rounded px-1 py-0.5 text-xs"
-                                >
-                                    {[0, 1, 2, 3, 4].map(n => <option key={n} value={n}>{n}</option>)}
-                                </select>
-                            </label>
-                        )}
+                        {!ep.isFinale && isTraitors && (() => {
+                            const murders = ep.murderCount ?? 0;
+                            const banished = Math.max(0, (ep.eliminationCount ?? 1) - murders);
+                            return <>
+                                {countSelect("Murders", "How many murders this episode reveals", `Murders in episode ${ep.episodeNumber}`, murders, setSplit.isPending,
+                                    n => setSplit.mutate({ episodeId: ep.id, murderCount: n, banishCount: banished }))}
+                                {countSelect("Banished", "How many players are banished this episode", `Banishments in episode ${ep.episodeNumber}`, banished, setSplit.isPending,
+                                    n => setSplit.mutate({ episodeId: ep.id, murderCount: murders, banishCount: n }))}
+                            </>;
+                        })()}
+                        {!ep.isFinale && !isTraitors && countSelect("Elims", "How many contestants leave this episode (0 = no elimination)", `Eliminations in episode ${ep.episodeNumber}`,
+                            ep.eliminationCount ?? 1, setCount.isPending, n => setCount.mutate({ episodeId: ep.id, eliminationCount: n }))}
                         <AdminUI.SecondaryButton
                             onClick={() => markFinale.mutate({ episodeId: ep.id, isFinale: !ep.isFinale })}
                             disabled={markFinale.isPending}

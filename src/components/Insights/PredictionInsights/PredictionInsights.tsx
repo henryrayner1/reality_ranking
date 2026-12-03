@@ -106,33 +106,64 @@ const PredictionInsights = ({ currSeason, currShow, insights, loadingFlag }: Pre
           const topShare = teamShares ? Math.max(teamShares.FAITHFUL, teamShares.TRAITOR) : 0;
           const topTeams = teamShares ? TEAMS.filter((t) => teamShares[t] === topShare && topShare > 0) : [];
           const winningTeam = teamFinale ? getWinningTeam(ep, currSeason) : null;
+          // The Traitors: murder and banishment picks, ranked separately.
+          const isTraitors = currShow?.format === ShowFormats.TRAITORS;
+          const typedTops = agg?.murderVotes && !ep.isFinale && !ep.isPreSeason
+            ? (() => {
+                const remaining = getRemainingContestants(currSeason, ep.episodeNumber);
+                const murderVotes = agg.murderVotes!;
+                const banishVotes = Object.fromEntries(
+                  Object.entries(agg.votes).map(([id, n]) => [id, n - (murderVotes[id] ?? 0)])
+                );
+                const topOf = (votes: Record<string, number>) =>
+                  getPredictionStandings({ ...agg, votes }, remaining).filter((x) => x.rank === 1 && x.votes > 0);
+                return [
+                  { label: "Most predicted to be murdered", top: topOf(murderVotes) },
+                  ...((ep.eliminationCount ?? 1) > (ep.murderCount ?? 0) ? [{ label: "Most predicted to be banished", top: topOf(banishVotes) }] : []),
+                ];
+              })()
+            : null;
+          const chips = (list: PredictionStanding[]) =>
+            list.length > 0
+              ? list.map((x) => {
+                  const c = byId.get(x.contestantId) as Contestant;
+                  return (
+                    <div key={x.contestantId} className="prediction-chip history-person">
+                      <ContestantChip contestant={c} season={currSeason} show={show} note={formatPercent(x.percent)} />
+                    </div>
+                  );
+                })
+              : <span className="history-empty">No predictions</span>;
 
           return (
             <li key={ep.id} className="history-row insights-prediction-row">
               <div className="history-heading">
-                {ep.isPreSeason ? "Pre-season" : `Episode ${ep.episodeNumber}`}
+                {/* The Traitor picks are labelled Episode 1, the episode that reveals the Traitors. */}
+                {ep.isPreSeason ? "Episode 1" : `Episode ${ep.episodeNumber}`}
                 {ep.isFinale && <span className="history-finale-badge">Finale</span>}
                 {agg && <span className="insights-prediction-count">{agg.predictorCount} {agg.predictorCount === 1 ? "prediction" : "predictions"}</span>}
               </div>
-              <div className="history-section">
+              {/* Murder and banishment picks share one column, stacked, so the
+                  row keeps the same columns as every other episode. */}
+              {typedTops ? (
+                <div className="history-section insights-typed-tops">
+                  {typedTops.map(({ label, top: list }) => (
+                    <div key={label} className="insights-typed-top">
+                      <span className="history-label">{label}</span>
+                      <div className="history-people">{chips(list)}</div>
+                    </div>
+                  ))}
+                </div>
+              ) : <div className="history-section">
                 <span className="history-label">{ep.isPreSeason ? "Most predicted Traitors" : `Most predicted to ${verb}`}</span>
                 <div className="history-people">
                   {teamFinale
                     ? topTeams.length > 0
                       ? topTeams.map((t) => <TeamTag key={t} team={t} note={formatPercent(teamShares![t])} />)
                       : <span className="history-empty">No predictions</span>
-                    : top.length > 0
-                    ? top.map((s) => {
-                        const c = byId.get(s.contestantId) as Contestant;
-                        return (
-                          <div key={s.contestantId} className="prediction-chip history-person">
-                            <ContestantChip contestant={c} season={currSeason} show={show} note={formatPercent(s.percent)} />
-                          </div>
-                        );
-                      })
-                    : <span className="history-empty">No predictions</span>}
+                    : chips(top)}
                 </div>
-              </div>
+              </div>}
               <div className="history-section">
                 <span className="history-label">{ep.isPreSeason ? "Traitors" : ep.isFinale ? "Final results" : "Eliminated"}</span>
                 <div className="history-people">
@@ -149,7 +180,13 @@ const PredictionInsights = ({ currSeason, currShow, insights, loadingFlag }: Pre
                         const c = byId.get(a.contestantId);
                         return c ? (
                           <div key={a.contestantId} className="prediction-chip history-person">
-                            <ContestantChip contestant={c} season={currSeason} show={show} placement={a.placement} />
+                            <ContestantChip
+                              contestant={c}
+                              season={currSeason}
+                              show={show}
+                              placement={a.placement}
+                              note={isTraitors ? (a.eliminationType === "MURDERED" ? "Murdered" : a.eliminationType === "BANISHED" ? "Banished" : undefined) : undefined}
+                            />
                           </div>
                         ) : null;
                       })
@@ -181,7 +218,7 @@ const PredictionInsights = ({ currSeason, currShow, insights, loadingFlag }: Pre
       {viewAllEpisode && viewAllAgg && (
         <AdminUI.Modal
           title={viewAllEpisode.isPreSeason
-            ? "Pre-season: predicted Traitors"
+            ? "Episode 1: predicted Traitors"
             : `Episode ${viewAllEpisode.episodeNumber}: ${viewAllEpisode.isFinale ? "predicted final order" : "predicted to go home"}`}
           onClose={() => setViewAllEpisodeId(null)}
           size="lg"

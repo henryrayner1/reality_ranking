@@ -128,6 +128,7 @@ describe("Predictions", () => {
   it("asks a Traitors show's finale for the winning team and saves it", async () => {
     const user = userEvent.setup();
     const shows = makeShows({ format: "TRAITORS" }, [
+      { id: "e1", episodeNumber: 1, seasonId: "se1", airDate: past(), eliminations: [] },
       { id: "e9", episodeNumber: 9, seasonId: "se1", airDate: future(), isFinale: true, eliminations: [] },
     ]);
     shows[0].seasons[0].contestants = [
@@ -153,10 +154,12 @@ describe("Predictions", () => {
     vi.spyOn(util, "getShows").mockResolvedValue(shows as any);
     const save = vi.spyOn(util, "savePrediction").mockResolvedValue({ id: "p", episodeId: "pre", contestantIds: ["b"], updatedAt: "x" });
     renderPage();
-    expect(await screen.findByText("Pre-season: who are the Traitors?")).toBeInTheDocument();
-    // Episode 1 can still be predicted at the same time.
-    expect(screen.getByText("Episode 1")).toBeInTheDocument();
-    const preCard = screen.getByText("Pre-season: who are the Traitors?").closest("section") as HTMLElement;
+    expect(await screen.findByText("Episode 1: Who will be the Traitors?")).toBeInTheDocument();
+    // Episode 1 has no elimination prediction: the Traitor picks are the only
+    // prediction until it airs.
+    expect(screen.queryByText("Episode 1")).not.toBeInTheDocument();
+    expect(screen.getByText(/Episode predictions open once the first episode airs/)).toBeInTheDocument();
+    const preCard = screen.getByText("Episode 1: Who will be the Traitors?").closest("section") as HTMLElement;
     expect(within(preCard).getByText("Who's the Traitor? Pick one contestant.")).toBeInTheDocument();
     await user.click(within(preCard).getByRole("button", { name: "Bob Jones" }));
     await user.click(within(preCard).getByRole("button", { name: "Submit Prediction" }));
@@ -172,7 +175,7 @@ describe("Predictions", () => {
     vi.spyOn(util, "getShows").mockResolvedValue(shows as any);
     renderPage();
     expect(await screen.findByText("Episode 1")).toBeInTheDocument();
-    expect(screen.queryByText("Pre-season: who are the Traitors?")).not.toBeInTheDocument();
+    expect(screen.queryByText("Episode 1: Who will be the Traitors?")).not.toBeInTheDocument();
   });
 
   it("explains that daily shows aren't supported", async () => {
