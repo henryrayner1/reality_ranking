@@ -1,7 +1,7 @@
 import { AccountTypes, ShowFormats, type Contestant, type Episode, type Ranking, type RankType, type Team } from "../../utils/Constants";
-import { useEffect, useRef, useState } from "react";
+import { startTransition, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSelector } from "react-redux";
-import { buildPastRankingColumn, getEliminatedThrough, getEliminationOrder, getWinnerGroupTeam, getWinnerTeamGroups, splitByWinnerTeam, submitRankings, updateRanking } from "../../utils/util";
+import { buildPastRankingColumn, getContestantPhotoUrl as contestantPhotoSrc, getEliminatedThrough, getEliminationOrder, getWinnerGroupTeam, getWinnerTeamGroups, splitByWinnerTeam, submitRankings, updateRanking } from "../../utils/util";
 import * as AdminUI from "../../utils/AdminComponents";
 import EpisodeComponent from "../Episode/Episode";
 import ContestantIcon from "../ContestantIcon/ContestantIcon";
@@ -20,6 +20,7 @@ import { slugifyShowName } from "../../utils/slug";
 import PageLoading from "../PageLoading/PageLoading";
 import TraitorsWinnerHelp from "../TraitorsWinnerHelp/TraitorsWinnerHelp";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
+import { useImagesPreloaded } from "../../hooks/useImagesPreloaded";
 
 const emptyActiveEpisodesByType = (): Record<RankType, Set<string>> => ({
   FAVORITE: new Set<string>(),
@@ -87,6 +88,30 @@ const RankingComponent2 = () => {
   const eliminationsQuery = useEliminations(!!user?.id);
   const allUserRankings = userRankingsQuery.data ?? null;
   const eliminations = eliminationsQuery.data ?? [];
+
+  // The contestant photos are fetched before the table shows, so it appears
+  // with every icon in place instead of dozens popping in one by one. Only
+  // the table waits: the top bar and countdown show as soon as the data is
+  // in, with the same loading circle where the table will be.
+  const photosReady = useImagesPreloaded(
+    currSeason?.contestants?.map((c) => contestantPhotoSrc(c.name, c.photoUrl, currSeason, currShow)) ?? [],
+  );
+
+  // Which show the table is currently built for. On a show change the top
+  // bar and countdown switch at once while the table area shows the loading
+  // circle; the new table is then built in a transition, which React does in
+  // small chunks, so the circle can paint and keep spinning instead of the
+  // page freezing (Big Brother's ~1,450 icons took the better part of a
+  // second on a slow CPU). The effects that reload the show's rankings run
+  // as ordinary updates first, so the table is built once, with final data.
+  const [tableShowId, setTableShowId] = useState(showId);
+  const tableReady = tableShowId === showId;
+  // Only a real switch fades the circle in (see .ranking-table-switching),
+  // so a quick one between small shows doesn't pop it in and out.
+  const tableSwitching = !tableReady && tableShowId !== undefined;
+  useEffect(() => {
+    if (tableShowId !== showId) startTransition(() => setTableShowId(showId));
+  }, [showId, tableShowId]);
 
   const loadingFlag = currShowTree.isLoading ||
     (!!user && hasRankableSeason && (userRankingsQuery.isLoading || eliminationsQuery.isLoading));
@@ -192,12 +217,16 @@ const RankingComponent2 = () => {
   // airs), rather than on every render — gridRef.current is null on any
   // render where the grid isn't mounted (still loading, or the "no
   // contestants/episodes yet" placeholder is showing instead).
-  useEffect(() => {
-    if (loadingFlag) return;
+  // A layout effect, so it scrolls before the browser paints: the table is
+  // built in a transition (see tableShowId), whose commit gets painted
+  // before ordinary effects run, which showed the first ~20 days for a
+  // frame before jumping to the latest.
+  useLayoutEffect(() => {
+    if (loadingFlag || !photosReady || !tableReady) return;
     panelRef.current?.querySelectorAll<HTMLElement>(".ranking-grid").forEach((grid) => {
       grid.scrollLeft = grid.scrollWidth;
     });
-  }, [loadingFlag, currSeason?.id, rankableEpisodes.length, currSeason?.contestants?.length, rankingType]);
+  }, [loadingFlag, photosReady, tableReady, currSeason?.id, rankableEpisodes.length, currSeason?.contestants?.length, rankingType]);
 
   // The Traitors' Winner ranking: each team is ranked in its own card,
   // numbered from 1, plus a pick of which team wins; the server stacks the
@@ -377,13 +406,21 @@ const RankingComponent2 = () => {
   // the contestant's creation date to the episode's air date (or, for DAILY
   // shows, calendar day) rather than assuming every roster member was always
   // there.
+  const createdDayKeys = new Map<string, string>();
   const wasContestantOnRosterFor = (contestant: Contestant, episode: Episode) => {
     if (!contestant.createdAt) return true;
     const createdAtMs = new Date(contestant.createdAt).getTime();
     if (Number.isNaN(createdAtMs)) return true;
     if (currShow?.rankingMode === "DAILY") {
       if (!episode.dayKey) return true;
-      return getTodayDayKey(createdAtMs) <= episode.dayKey;
+      // Cached per contestant: the Intl date formatting is slow enough to
+      // matter when it runs for every cell of Big Brother's 85-day table.
+      let createdDayKey = createdDayKeys.get(contestant.createdAt);
+      if (createdDayKey === undefined) {
+        createdDayKey = getTodayDayKey(createdAtMs);
+        createdDayKeys.set(contestant.createdAt, createdDayKey);
+      }
+      return createdDayKey <= episode.dayKey;
     }
     if (!episode.airDate) return true;
     return createdAtMs <= new Date(episode.airDate).getTime();
@@ -695,7 +732,7 @@ const RankingComponent2 = () => {
     </div>
   </div>;
 
-  const rankingGrid = rankingGridFor(currSeason?.contestants?.length ?? 0);
+  const renderRankingGrid = () => rankingGridFor(currSeason?.contestants?.length ?? 0);
 
   // The Traitors' Winner tab: a card per team, each its own table with its
   // own 1..n ranks. A card's rows are the most players it has in any column
@@ -703,7 +740,7 @@ const RankingComponent2 = () => {
   const teamCardRows = (team: Team) =>
     Math.max(0, ...rankableEpisodes.map((episode) =>
       (currSeason?.contestants ?? []).filter((c) => teamOfId(c.id, episode.episodeNumber) === team).length));
-  const teamCardsView = <>
+  const renderTeamCardsView = () => <>
   <TraitorsWinnerHelp />
   <div className="team-cards">
     {TEAM_CARDS.map((team) => {
@@ -770,7 +807,9 @@ const RankingComponent2 = () => {
           })}
         </div>;
 
-  const rankingContainer = <div className="ranking-container">
+  // Functions rather than ready-made elements, so a render that only shows
+  // the loading circle (see tableShowId) doesn't build every icon element.
+  const renderRankingContainer = () => <div className="ranking-container">
       <div className="ranking-sidebar">
         {rankTypeTabs}
         {rankTypeTooltip}
@@ -816,7 +855,7 @@ const RankingComponent2 = () => {
                   ? "Winner rankings open once the season starts and the Traitors are revealed."
                   : currShow?.rankingMode === "DAILY" ? "Ranking opens once the season premieres." : "No episodes have been added to this season yet."
               }</p>
-            : teamCards ? teamCardsView : rankingGrid}
+            : teamCards ? renderTeamCardsView() : renderRankingGrid()}
       </div>
       </div>
 
@@ -866,7 +905,11 @@ const RankingComponent2 = () => {
                 it needs to see not-yet-rankable episodes to find "next up". */}
             <RankingCountdown episodes={currSeason?.episodes ?? []} rankingMode={currShow?.rankingMode} premiereDate={currSeason?.premiereDate} startDate={currSeason?.startDate} endDate={currSeason?.endDate} resultsPending={finalePending} />
             <main className="rankings-main">
-              {user && rankingContainer}
+              {/* Not fullPage: mid-viewport lands on the countdown on mobile,
+                  where the top bar is much taller. */}
+              {user && (photosReady && tableReady
+                ? renderRankingContainer()
+                : <div className={tableSwitching ? "ranking-table-switching" : undefined}><PageLoading /></div>)}
             </main>
           </>
         )}

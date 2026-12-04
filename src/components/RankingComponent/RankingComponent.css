@@ -23,6 +23,18 @@
 
 /* Column states — the classes are already on each cell; these just give
    the column a background so it reads as one unit. */
+/* The browser skips laying out and painting cells scrolled out of view
+   (Big Brother's table has ~1,450, of which ~15 columns are on screen), which
+   is most of what made switching to or from it slow. Every cell is exactly
+   2.5rem square, so a skipped one reserves its real size and nothing shifts;
+   change the intrinsic size together with .cell's size. Not the active
+   column: content-visibility also clips paint to the cell, which would cut
+   off an icon while it's being dragged. */
+.ranking-grid .cell:not(.active-episode-column) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 2.5rem auto 2.5rem;
+}
+
 .cell.active-episode-column {
   background-color: var(--rk-active-col);
 }
@@ -731,4 +743,18 @@
 .ranking-panel > .ranking-edit-bar,
 .ranking-panel > .ranking-team-note {
   contain: inline-size;
+}
+
+/* Switching shows: the loading circle fades in quickly rather than popping,
+   since a switch between small shows only shows it briefly (see tableShowId
+   in RankingComponent2.tsx). No delay: a 150ms one left it barely visible
+   even on Big Brother, whose switch takes ~300ms in dev. Keep these
+   animations to transform/opacity so they run off the main thread. */
+.ranking-table-switching .loading-circle {
+  animation: spin 1s linear infinite, ranking-switch-fade-in 0.12s ease-out both;
+}
+
+@keyframes ranking-switch-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }

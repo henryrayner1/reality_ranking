@@ -28,21 +28,37 @@ interface IconProps {
 
 const MIN_LABEL_SCALE = 0.7;
 
-const ContestantIcon = (props:IconProps) => {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-  } = useSortable({id: props.id});
+// The scale each label text needs, measured once per text: every icon is the
+// same width (40px), so the same label always fits the same way. Measuring
+// every icon forced a layout per icon, which on a big table (Big Brother's
+// ~1,450 icons) was a noticeable part of switching shows. Only stored once
+// web fonts have loaded, since the fallback font measures differently.
+const labelScaleCache = new Map<string, number>();
 
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    // boxShadow: '-2px 5px 10px blue',
-  };
-  
+// Only an active (draggable) icon registers with dnd-kit: past and locked
+// columns never drag, and a big table has well over a thousand of them.
+const SortableContestantIcon = (props: IconProps) => {
+  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: props.id });
+  return (
+    <ContestantIconView
+      {...props}
+      nodeRef={setNodeRef}
+      dragProps={{ ...attributes, ...listeners }}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+    />
+  );
+};
+
+const ContestantIcon = (props: IconProps) =>
+  props.isActive ? <SortableContestantIcon {...props} /> : <ContestantIconView {...props} />;
+
+interface ViewProps extends IconProps {
+  nodeRef?: (el: HTMLElement | null) => void;
+  dragProps?: object;
+  style?: React.CSSProperties;
+}
+
+const ContestantIconView = (props: ViewProps) => {
   // Every caller already passes the contestant's season (with its full
   // contestants[] roster), so the flag is looked up here by id rather than
   // threaded through each call site as another prop.
@@ -53,7 +69,6 @@ const ContestantIcon = (props:IconProps) => {
     && props.episodeNumber != null && props.episodeNumber > 0
     && !!rosterEntry && getTeamAsOf(rosterEntry, props.episodeNumber, props.season) === Teams.TRAITOR;
 
-  const dragProps = props.isActive ? { ...attributes, ...listeners } : {};
 
   // A long first name (e.g. "GUILLERMO") can be wider than the icon, which
   // clips it. Shrink just that label's font (via --label-scale) until it
@@ -65,13 +80,25 @@ const ContestantIcon = (props:IconProps) => {
   useLayoutEffect(() => {
     const label = labelRef.current;
     if (!label) return;
+    const apply = (scale: number) => {
+      if (scale < 1) label.style.setProperty('--label-scale', scale.toFixed(3));
+      else label.style.removeProperty('--label-scale');
+    };
+    const cached = labelScaleCache.get(uppercaseName);
+    if (cached !== undefined) {
+      apply(cached);
+      return;
+    }
     let cancelled = false;
     const fit = () => {
       if (cancelled) return;
       label.style.removeProperty('--label-scale');
-      if (label.clientWidth === 0 || label.scrollWidth <= label.clientWidth) return;
-      const scale = Math.max((label.clientWidth / label.scrollWidth) * 0.97, MIN_LABEL_SCALE);
-      label.style.setProperty('--label-scale', scale.toFixed(3));
+      if (label.clientWidth === 0) return;
+      const scale = label.scrollWidth <= label.clientWidth
+        ? 1
+        : Math.max((label.clientWidth / label.scrollWidth) * 0.97, MIN_LABEL_SCALE);
+      apply(scale);
+      if (document.fonts?.status === 'loaded') labelScaleCache.set(uppercaseName, scale);
     };
     fit();
     document.fonts?.ready.then(fit);
@@ -85,9 +112,9 @@ const ContestantIcon = (props:IconProps) => {
 
   return (
     <div
-      ref={setNodeRef}
-      style={props.isActive ? style : {cursor: 'default'}}
-      {...dragProps}
+      ref={props.nodeRef}
+      style={props.isActive ? props.style : {cursor: 'default'}}
+      {...props.dragProps}
       className={`flex flex-col relative overflow-hidden contestant-icon${props.placement ? ` contestant-icon-placed placement-${placementTier(props.placement)}` : props.placementPending ? ' contestant-icon-pending' : ''}`}
     >
       <img
