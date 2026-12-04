@@ -21,6 +21,9 @@ interface EliminationPickerProps {
   // When above 0 the picker has two sections, one per kind.
   murderCount?: number;
   initialMurderIds?: string[];
+  // Who can be picked to be murdered (Faithfuls only, see getMurderableIds).
+  // Everyone when omitted.
+  murderableIds?: Set<string>;
   // "traitors": The Traitors' pre-season picks (who the Traitors are) rather
   // than who goes home. Only the wording changes.
   variant?: "elimination" | "traitors";
@@ -31,7 +34,7 @@ interface EliminationPickerProps {
 // limit are ignored until one is deselected. Once a prediction is saved it
 // shows as a summary, and "Update Prediction" reopens the picker. The page
 // remounts this component after a save, so it drops back to the summary.
-const EliminationPicker = ({ contestants, count, initialPicks, season, show, hasSaved, isSaving, error, onSubmit, variant = "elimination", murderCount = 0, initialMurderIds = [] }: EliminationPickerProps) => {
+const EliminationPicker = ({ contestants, count, initialPicks, season, show, hasSaved, isSaving, error, onSubmit, variant = "elimination", murderCount = 0, initialMurderIds = [], murderableIds }: EliminationPickerProps) => {
   const traitors = variant === "traitors";
   const typed = variant === "elimination" && murderCount > 0;
   const banishCount = Math.max(0, count - murderCount);
@@ -47,7 +50,9 @@ const EliminationPicker = ({ contestants, count, initialPicks, season, show, has
   const [picks, setPicks] = useState<string[]>(() =>
     initialPicks.filter((id) => remainingIds.has(id) && !(typed && initialMurders.includes(id)))
   );
-  const [murders, setMurders] = useState<string[]>(() => initialMurders.filter((id) => remainingIds.has(id)));
+  // A saved murder pick who has since been marked a Traitor can't stay one.
+  const canBeMurdered = (id: string) => !murderableIds || murderableIds.has(id);
+  const [murders, setMurders] = useState<string[]>(() => initialMurders.filter((id) => remainingIds.has(id) && canBeMurdered(id)));
   const [editing, setEditing] = useState(!hasSaved);
 
   const toggleIn = (setList: (fn: (prev: string[]) => string[]) => void, limit: number) => (id: string) => {
@@ -110,9 +115,9 @@ const EliminationPicker = ({ contestants, count, initialPicks, season, show, has
     );
   }
 
-  const grid = (label: string, selectedIds: string[], onToggle: (id: string) => void, takenIds: string[] = []) => (
+  const grid = (label: string, selectedIds: string[], onToggle: (id: string) => void, takenIds: string[] = [], options: Contestant[] = contestants) => (
     <div className="prediction-grid" role="group" aria-label={label}>
-      {contestants.map((c) => {
+      {options.map((c) => {
         const selected = selectedIds.includes(c.id);
         // Picked in the other section: can't be murdered and banished.
         const taken = takenIds.includes(c.id);
@@ -146,7 +151,7 @@ const EliminationPicker = ({ contestants, count, initialPicks, season, show, has
             disabled={isSaving}
             onClick={() => {
               setPicks(initialPicks.filter((id) => !(typed && initialMurders.includes(id))));
-              setMurders(initialMurders);
+              setMurders(initialMurders.filter(canBeMurdered));
               setEditing(false);
             }}
           >
@@ -168,7 +173,7 @@ const EliminationPicker = ({ contestants, count, initialPicks, season, show, has
     return (
       <div className="prediction-picker">
         {section("Who will be murdered?", murderCount, murders)}
-        {grid("Murder picks", murders, toggleMurder, picks)}
+        {grid("Murder picks", murders, toggleMurder, picks, contestants.filter((c) => canBeMurdered(c.id)))}
         {banishCount > 0 && <>
           {section("Who will be banished?", banishCount, picks)}
           {grid("Banishment picks", picks, toggle, murders)}

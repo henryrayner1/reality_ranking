@@ -153,6 +153,29 @@ describe("EliminationPicker", () => {
       expect(screen.getByText(/You have predicted/)).toHaveTextContent("You have predicted Alice will be murdered and Bob will be banished.");
     });
 
+    it("only offers murderable players (Faithfuls) as murder picks", async () => {
+      const user = userEvent.setup();
+      // Bob is a Traitor, so he can only be banished.
+      const onSubmit = renderPicker({ count: 2, murderCount: 1, murderableIds: new Set(["a", "c"]) });
+      const murder = screen.getByRole("group", { name: "Murder picks" });
+      const banish = screen.getByRole("group", { name: "Banishment picks" });
+      expect(within(murder).queryByRole("button", { name: "Bob Jones" })).not.toBeInTheDocument();
+      expect(within(murder).getAllByRole("button")).toHaveLength(2);
+      await user.click(within(murder).getByRole("button", { name: "Cara Lee" }));
+      await user.click(within(banish).getByRole("button", { name: "Bob Jones" }));
+      await user.click(screen.getByRole("button", { name: "Submit Prediction" }));
+      expect(onSubmit).toHaveBeenCalledWith(["c", "b"], ["c"]);
+    });
+
+    it("drops a saved murder pick who has since been marked a Traitor", async () => {
+      const user = userEvent.setup();
+      renderPicker({ count: 2, murderCount: 1, initialPicks: ["b", "c"], initialMurderIds: ["b"], hasSaved: true, murderableIds: new Set(["a", "c"]) });
+      await user.click(screen.getByRole("button", { name: "Update Prediction" }));
+      const murder = screen.getByRole("group", { name: "Murder picks" });
+      expect(within(murder).getAllByRole("button").every((b) => b.getAttribute("aria-pressed") === "false")).toBe(true);
+      expect(screen.getByRole("button", { name: "Save Prediction" })).toBeDisabled();
+    });
+
     it("has only the murder section when nobody is banished", () => {
       renderPicker({ count: 1, murderCount: 1 });
       expect(screen.getByRole("group", { name: "Murder picks" })).toBeInTheDocument();

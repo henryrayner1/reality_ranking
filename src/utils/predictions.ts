@@ -1,5 +1,5 @@
 import type { Contestant, Episode, EliminationEntry, PredictionInsightsEpisode, Season, Team } from "./Constants";
-import { getTeamAsOf } from "./util";
+import { getTeamAsOf, getWinnerGroupTeam } from "./util";
 import { getFirstAirMs, isPreSeasonOpen, isSeasonEnded } from "./episodeRankability";
 
 // Kept in sync by hand with backend/src/utils/predictions.ts. If the two
@@ -272,6 +272,22 @@ export const getPreSeasonEpisode = (season: Season): Episode | null =>
 
 // The Traitors: who started the game as a Traitor (recruits don't count).
 // Null until an admin has set any contestant's team, i.e. not revealed yet.
+// The Traitors: who can be picked to be murdered in an episode. Only the
+// Traitors murder, and only Faithfuls, so anyone on the Traitors' side is
+// out. Judged as of the previous episode: a murder logged on episode N
+// happened at the end of N-1 (see the reveal-episode rule), so a player
+// recruited in N-1 is already a Traitor, while one recruited in N isn't
+// known yet when the prediction is made. No team set counts as a Faithful,
+// as for the Winner ranking (episode 1 reveals the Traitors and admins only
+// mark those). **Duplicated by hand** as murderableIds in
+// backend/src/routes/predictions.ts.
+export const getMurderableIds = (
+  contestants: Pick<Contestant, "id" | "team" | "recruitedEpisodeId">[],
+  episodeNumber: number,
+  season: Pick<Season, "episodes">
+): Set<string> =>
+  new Set(contestants.filter((c) => getWinnerGroupTeam(c, episodeNumber - 1, season) !== "TRAITOR").map((c) => c.id));
+
 export const getOriginalTraitorIds = (season: Season): Set<string> | null => {
   if (!season.contestants.some((c) => c.team)) return null;
   return new Set(season.contestants.filter((c) => c.team === "TRAITOR" && !c.recruitedEpisodeId).map((c) => c.id));

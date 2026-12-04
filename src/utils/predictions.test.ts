@@ -2,6 +2,7 @@ import {
   formatNameList,
   getHistoryEpisodes,
   getOriginalTraitorIds,
+  getMurderableIds,
   isTraitorPicksOpen,
   getTeamShares,
   getWinningTeam,
@@ -305,5 +306,27 @@ describe("The Traitors' episode predictions", () => {
     expect(getNextPredictableEpisode(before, "EPISODE", now)?.id).toBe("e1");
     const after = { ...before, episodes: [ep("e1", 1, "2030-05-30T00:00:00Z"), ep("e2", 2, "2030-06-09T00:00:00Z")] } as Season;
     expect(getNextPredictableEpisode(after, "EPISODE", now, "TRAITORS")?.id).toBe("e2");
+  });
+});
+
+describe("getMurderableIds", () => {
+  const season = { episodes: [{ id: "e3", episodeNumber: 3 }] as Episode[] };
+  const contestants = [
+    { id: "t", team: "TRAITOR" as const, recruitedEpisodeId: null },
+    { id: "f", team: "FAITHFUL" as const, recruitedEpisodeId: null },
+    { id: "u", team: null, recruitedEpisodeId: null },
+    { id: "r", team: "TRAITOR" as const, recruitedEpisodeId: "e3" },
+  ];
+
+  it("leaves out Traitors and counts an unset team as a Faithful", () => {
+    expect([...getMurderableIds(contestants, 2, season)].sort()).toEqual(["f", "r", "u"]);
+  });
+
+  it("treats a recruit as a Traitor from the episode after their recruitment", () => {
+    // Recruited in episode 3: episode 3's murder happened at the end of
+    // episode 2, before the recruitment, so they can still be picked...
+    expect(getMurderableIds(contestants, 3, season).has("r")).toBe(true);
+    // ...but not for episode 4's.
+    expect(getMurderableIds(contestants, 4, season).has("r")).toBe(false);
   });
 });
