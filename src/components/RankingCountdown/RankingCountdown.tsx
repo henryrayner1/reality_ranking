@@ -112,6 +112,9 @@ const RankingCountdown = ({ episodes, rankingMode, episodeLengthMinutes, premier
   }
 
   const hasAired = now >= upcoming.airAt;
+  // While pre-season ranking is open, its lock time is the next thing that
+  // matters; episode 1's ranking only becomes relevant once it has locked.
+  const preSeasonOpen = isPreSeasonOpen({ startDate, premiereDate, episodes: episodes ?? [] }, now);
 
   return (
     <div className="ranking-countdown">
@@ -119,7 +122,7 @@ const RankingCountdown = ({ episodes, rankingMode, episodeLengthMinutes, premier
       {!hasAired && (
         <span>Episode {upcoming.episode.episodeNumber} airs in {formatDuration(upcoming.airAt - now)}</span>
       )}
-      <span>Ranking opens in {formatDuration(upcoming.opensAt - now)}</span>
+      {!preSeasonOpen && <span>Ranking opens in {formatDuration(upcoming.opensAt - now)}</span>}
       <ClosesIn endAt={endAt} now={now} />
     </div>
   );
