@@ -3,6 +3,7 @@ import { Router } from "express";
 import { requireUser } from "../utils/auth.js";
 import { getRemainingContestantIds, isPredictionOpen, isTraitorPicksOpen } from "../utils/predictions.js";
 import { isPreSeasonOpen } from "../utils/episodeRankability.js";
+import { getWinnerGroupTeam } from "../utils/traitorsWinner.js";
 
 export default function predictionsRouter(prisma: PrismaClient) {
   const router = Router();
@@ -153,9 +154,9 @@ export default function predictionsRouter(prisma: PrismaClient) {
             startDate: true,
             premiereDate: true,
             show: { select: { rankingMode: true, format: true } },
-            contestants: { select: { id: true } },
+            contestants: { select: { id: true, team: true, recruitedEpisodeId: true } },
             episodes: {
-              select: { episodeNumber: true, airDate: true, isPreSeason: true, eliminations: { select: { contestantId: true } } },
+              select: { id: true, episodeNumber: true, airDate: true, isPreSeason: true, eliminations: { select: { contestantId: true } } },
             },
           },
         },
@@ -244,6 +245,17 @@ export default function predictionsRouter(prisma: PrismaClient) {
           ? "This episode has no murder picks"
           : `Pick exactly ${murderCount} contestant${murderCount === 1 ? "" : "s"} to be murdered, out of your picks`,
       });
+    }
+    // Only Faithfuls can be murdered, judged as of the previous episode (a
+    // murder logged on episode N happened at the end of N-1). **Duplicated
+    // by hand** from getMurderableIds in src/utils/predictions.ts.
+    const murderable = new Set(
+      episode.season.contestants
+        .filter((c) => getWinnerGroupTeam(c, episode.episodeNumber - 1, episode.season.episodes) !== "TRAITOR")
+        .map((c) => c.id)
+    );
+    if (!murderIds.every((id: string) => murderable.has(id))) {
+      return res.status(400).json({ error: "Only a Faithful can be murdered" });
     }
 
     const userId = res.locals.userId as string;

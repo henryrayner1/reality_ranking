@@ -19,6 +19,7 @@ import {
   isTraitorPicksOpen,
   getRemainingContestantIds,
   getSeasonEliminations,
+  getMurderableIds,
 } from "../../../utils/predictions";
 import { ShowFormats, type Prediction, type Team } from "../../../utils/Constants";
 import type { RootState } from "../../../redux/store";
@@ -211,6 +212,7 @@ const Predictions = () => {
               // The Traitors: murders and banishments are picked separately.
               murderCount={currShow?.format === ShowFormats.TRAITORS ? (nextEpisode.murderCount ?? 0) : 0}
               initialMurderIds={saved?.murderIds ?? []}
+              murderableIds={currShow?.format === ShowFormats.TRAITORS ? getMurderableIds(remaining, nextEpisode.episodeNumber, currSeason) : undefined}
               onSubmit={(contestantIds, murderIds) => save.mutate({ episodeId: nextEpisode.id, contestantIds, murderIds })}
             />}
       </>
