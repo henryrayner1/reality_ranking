@@ -19,8 +19,10 @@ export const StatCard = ({ label, value }: { label: string; value: number | stri
     );
 };
 
-export const  TwoCol = ({ children }: { children: React.ReactNode }) => {
-    return <div className="grid grid-cols-1 md:grid-cols-2 gap-4">{children}</div>;
+// Two cards side by side (stacked below md). wideRight gives the right card
+// two thirds of the row, for a list beside a short form.
+export const  TwoCol = ({ children, wideRight = false }: { children: React.ReactNode; wideRight?: boolean }) => {
+    return <div className={`grid grid-cols-1 gap-4 ${wideRight ? 'md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]' : 'md:grid-cols-2'}`}>{children}</div>;
 };
 
 // Spacing here uses arbitrary values (p-[1.25rem], not p-5): Bootstrap's CSS

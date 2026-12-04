@@ -1,4 +1,4 @@
-import { FINALE_RESULTS_PENDING_MS, formatEpisodeHeading, getCurrentSeason, getFinaleEpisode, getFirstAirMs, isFinaleResultsPending, isPreSeasonOpen, isPreSeasonVisible } from "./episodeRankability";
+import { FINALE_RESULTS_PENDING_MS, formatEpisodeHeading, getEpisodeLengthMinutes, getEpisodeRankingOpensAt, isRankableNow, getCurrentSeason, getFinaleEpisode, getFirstAirMs, isFinaleResultsPending, isPreSeasonOpen, isPreSeasonVisible } from "./episodeRankability";
 import type { Episode, Season, Show } from "./Constants";
 
 const START = "2026-01-01T00:00:00.000Z";
@@ -113,5 +113,28 @@ describe("getCurrentSeason", () => {
   it("returns null for a show with no seasons, or no show", () => {
     expect(getCurrentSeason({ id: "s1", name: "Drag Race", seasons: [], currentSeasonId: null })).toBeNull();
     expect(getCurrentSeason(undefined)).toBeNull();
+  });
+});
+
+describe("episode length", () => {
+  const air = "2026-03-01T01:00:00.000Z";
+
+  it("uses the episode's own length, else the show's default, else an hour", () => {
+    expect(getEpisodeLengthMinutes({ lengthMinutes: 120 }, { episodeLengthMinutes: 90 })).toBe(120);
+    expect(getEpisodeLengthMinutes({ lengthMinutes: null }, { episodeLengthMinutes: 90 })).toBe(90);
+    expect(getEpisodeLengthMinutes({}, undefined)).toBe(60);
+  });
+
+  it("opens ranking once the episode has finished", () => {
+    const show = { episodeLengthMinutes: 90 };
+    expect(getEpisodeRankingOpensAt({ airDate: air }, show)).toBe(ms(air) + 90 * 60_000);
+    expect(isRankableNow({ airDate: air }, "EPISODE", show, ms(air) + 89 * 60_000)).toBe(false);
+    expect(isRankableNow({ airDate: air }, "EPISODE", show, ms(air) + 90 * 60_000)).toBe(true);
+    // A two-hour finale on the same show.
+    expect(isRankableNow({ airDate: air, lengthMinutes: 120 }, "EPISODE", show, ms(air) + 90 * 60_000)).toBe(false);
+  });
+
+  it("never opens an episode without an air date", () => {
+    expect(getEpisodeRankingOpensAt({ airDate: undefined })).toBe(Infinity);
   });
 });

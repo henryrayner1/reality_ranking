@@ -18,27 +18,31 @@ model User {
 }
 
 model Show {
-  id              String      @id @unique @default(cuid())
-  name            String
-  seasons         Season[]    @relation("ShowSeasons")
+  id                   String      @id @unique @default(cuid())
+  name                 String
+  seasons              Season[]    @relation("ShowSeasons")
   // The show's current season: what the Ranking, Insights and Predictions
   // pages show, and what DAILY episode creation and the homepage's
   // "Currently airing" group use. Null only for a show with no seasons.
   // Deleting it is handled in DELETE /api/shows/deleteSeason, which moves the
   // show to its highest-numbered remaining season.
-  currentSeasonId String?     @unique
-  currentSeason   Season?     @relation("CurrentSeason", fields: [currentSeasonId], references: [id], onDelete: SetNull)
-  network         String      @default("")
-  rankingMode     RankingMode @default(EPISODE)
-  logoUrl         String?
+  currentSeasonId      String?     @unique
+  currentSeason        Season?     @relation("CurrentSeason", fields: [currentSeasonId], references: [id], onDelete: SetNull)
+  network              String      @default("")
+  rankingMode          RankingMode @default(EPISODE)
+  logoUrl              String?
   // Predictions page shows contestants' full names instead of first names
   // (e.g. drag names like "Moh Dafok"). ContestantIcon is unaffected.
-  displayFullName Boolean     @default(false)
+  displayFullName      Boolean     @default(false)
   // TRAITORS turns on The Traitors' extras: Murdered/Banished eliminations
   // and each contestant's Faithful/Traitor team.
-  format          ShowFormat  @default(STANDARD)
-  createdAt       DateTime    @default(now())
-  updatedAt       DateTime    @updatedAt
+  format               ShowFormat  @default(STANDARD)
+  // Default episode length in minutes, for every episode without its own
+  // (Episode.lengthMinutes). Ranking opens once an episode has finished
+  // (airDate + length), and the next episode's prediction opens then too.
+  episodeLengthMinutes Int         @default(60)
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
 }
 
 model Season {
@@ -116,6 +120,10 @@ model Episode {
   // The Traitors: how many of eliminationCount are murders (the rest are
   // banishments). Murders and banishments are predicted separately.
   murderCount      Int           @default(0)
+  // This episode's length in minutes when it differs from the show's
+  // default (Show.episodeLengthMinutes), e.g. a two-hour finale. Null = use
+  // the show's default.
+  lengthMinutes    Int?
   predictions      Prediction[]
   recruits         Contestant[]  @relation("Recruited")
   createdAt        DateTime      @default(now())

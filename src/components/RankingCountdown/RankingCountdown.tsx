@@ -6,6 +6,8 @@ import "./RankingCountdown.css";
 interface RankingCountdownProps {
   episodes: Episode[];
   rankingMode?: RankingMode;
+  // The show's default episode length; an episode's own length wins.
+  episodeLengthMinutes?: number;
   premiereDate?: string | null;
   startDate?: string | null;
   endDate?: string | null;
@@ -67,7 +69,7 @@ const DailyCountdown = ({ premiereDate, endAt, now, preSeasonNote }: { premiereD
   );
 };
 
-const RankingCountdown = ({ episodes, rankingMode, premiereDate, startDate, endDate, resultsPending }: RankingCountdownProps) => {
+const RankingCountdown = ({ episodes, rankingMode, episodeLengthMinutes, premiereDate, startDate, endDate, resultsPending }: RankingCountdownProps) => {
   const now = useNowTick(15_000);
   const endAt = endDate ? new Date(endDate).getTime() : null;
   const preSeasonNote = <PreSeasonNote startDate={startDate} premiereDate={premiereDate} episodes={episodes ?? []} now={now} />;
@@ -78,14 +80,14 @@ const RankingCountdown = ({ episodes, rankingMode, premiereDate, startDate, endD
       .map((e) => ({
         episode: e,
         airAt: new Date(e.airDate!).getTime(),
-        opensAt: getEpisodeRankingOpensAt(e),
+        opensAt: getEpisodeRankingOpensAt(e, { episodeLengthMinutes }),
       }))
       .filter((e) => e.opensAt > now)
       // An episode whose ranking window would only open after the season's
       // end never actually becomes rankable — don't count down to it.
       .filter((e) => endAt === null || e.opensAt < endAt)
       .sort((a, b) => a.airAt - b.airAt)[0] ?? null;
-  }, [episodes, now, endAt]);
+  }, [episodes, now, endAt, episodeLengthMinutes]);
 
   if (isSeasonEnded({ endDate }, now)) {
     return (

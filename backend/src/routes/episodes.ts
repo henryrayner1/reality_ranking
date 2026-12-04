@@ -60,6 +60,12 @@ export default function episodesRouter(prisma: PrismaClient) {
         return res.status(400).json({ error: "Episode air date is after the season's end date" });
       }
     }
+    // Only for an episode longer or shorter than the show's default;
+    // omitted, it follows the default.
+    const lengthMinutes = body.lengthMinutes ?? null;
+    if (lengthMinutes !== null && !(Number.isInteger(lengthMinutes) && lengthMinutes >= 1 && lengthMinutes <= 600)) {
+      return res.status(400).json({ error: "lengthMinutes must be a whole number of minutes from 1 to 600" });
+    }
     // The pre-season row (episodeNumber 0) isn't a real episode.
     const count = await prisma.episode.count({
       where: {
@@ -73,6 +79,7 @@ export default function episodesRouter(prisma: PrismaClient) {
         seasonId: body.seasonId,
         airDate: body.airDate,
         episodeNumber: count + 1,
+        lengthMinutes,
         // The Traitors: a normal episode reveals one murder and has one
         // banishment.
         ...(season.show.format === "TRAITORS" ? { eliminationCount: 2, murderCount: 1 } : {}),
@@ -136,6 +143,57 @@ export default function episodesRouter(prisma: PrismaClient) {
       return res.json(await prisma.episode.update({ where: { id }, data: { murderCount: count } }));
     }
     res.json(updated);
+  });
+
+  // Edits an episode's air time and/or length. Only fields present in the
+  // body change; lengthMinutes: null goes back to the show's default.
+  router.patch("/:id", requireAdmin(prisma), async (req, res) => {
+    const { id } = req.params;
+    const { airDate, lengthMinutes } = req.body ?? {};
+    if (airDate === undefined && lengthMinutes === undefined) {
+      return res.status(400).json({ error: "Nothing to update" });
+    }
+    const episode = await prisma.episode.findUnique({
+      where: { id },
+      select: {
+        episodeNumber: true,
+        isPreSeason: true,
+        dayKey: true,
+        season: { select: { endDate: true, episodes: { select: { id: true, episodeNumber: true, airDate: true, isPreSeason: true } } } },
+      },
+    });
+    if (!episode) return res.status(404).json({ error: "Episode not found" });
+    if (episode.isPreSeason) return res.status(400).json({ error: "The pre-season has no air time or length" });
+
+    const data: { airDate?: Date; lengthMinutes?: number | null } = {};
+    if (lengthMinutes !== undefined) {
+      if (lengthMinutes !== null && !(Number.isInteger(lengthMinutes) && lengthMinutes >= 1 && lengthMinutes <= 600)) {
+        return res.status(400).json({ error: "lengthMinutes must be a whole number of minutes from 1 to 600, or null" });
+      }
+      data.lengthMinutes = lengthMinutes;
+    }
+    if (airDate !== undefined) {
+      // A daily show's day rows get their times from their calendar day.
+      if (episode.dayKey) return res.status(400).json({ error: "A daily show's days can't have their air time changed" });
+      const airMs = typeof airDate === "string" ? new Date(airDate).getTime() : NaN;
+      if (Number.isNaN(airMs)) return res.status(400).json({ error: "airDate must be a date and time" });
+      if (episode.season.endDate && airMs > episode.season.endDate.getTime()) {
+        return res.status(400).json({ error: "Episode air date is after the season's end date" });
+      }
+      // Episodes are numbered in airing order, so an edit can't move one past
+      // its neighbours (renumber by deleting and re-adding instead).
+      const others = episode.season.episodes.filter((e) => !e.isPreSeason && e.airDate);
+      const prev = others.filter((e) => e.episodeNumber < episode.episodeNumber).sort((a, b) => b.episodeNumber - a.episodeNumber)[0];
+      const next = others.filter((e) => e.episodeNumber > episode.episodeNumber).sort((a, b) => a.episodeNumber - b.episodeNumber)[0];
+      if (prev && airMs <= prev.airDate!.getTime()) {
+        return res.status(400).json({ error: `Episode ${episode.episodeNumber} must air after episode ${prev.episodeNumber}` });
+      }
+      if (next && airMs >= next.airDate!.getTime()) {
+        return res.status(400).json({ error: `Episode ${episode.episodeNumber} must air before episode ${next.episodeNumber}` });
+      }
+      data.airDate = new Date(airMs);
+    }
+    res.json(await prisma.episode.update({ where: { id }, data }));
   });
 
   router.delete("/delete/:id", requireAdmin(prisma), async (req, res) => {

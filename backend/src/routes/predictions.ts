@@ -153,10 +153,10 @@ export default function predictionsRouter(prisma: PrismaClient) {
             endDate: true,
             startDate: true,
             premiereDate: true,
-            show: { select: { rankingMode: true, format: true } },
+            show: { select: { rankingMode: true, format: true, episodeLengthMinutes: true } },
             contestants: { select: { id: true, team: true, recruitedEpisodeId: true } },
             episodes: {
-              select: { id: true, episodeNumber: true, airDate: true, isPreSeason: true, eliminations: { select: { contestantId: true } } },
+              select: { id: true, episodeNumber: true, airDate: true, lengthMinutes: true, isPreSeason: true, eliminations: { select: { contestantId: true } } },
             },
           },
         },
@@ -194,7 +194,7 @@ export default function predictionsRouter(prisma: PrismaClient) {
       });
       return res.json(prediction);
     }
-    if (!isPredictionOpen(episode, episode.season, episode.season.show.rankingMode, Date.now(), episode.season.show.format)) {
+    if (!isPredictionOpen(episode, episode.season, episode.season.show.rankingMode, Date.now(), episode.season.show.format, episode.season.show)) {
       return res.status(403).json({ error: "Predictions for this episode are closed" });
     }
 

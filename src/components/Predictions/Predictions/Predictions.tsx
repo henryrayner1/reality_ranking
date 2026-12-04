@@ -20,6 +20,7 @@ import {
   getRemainingContestantIds,
   getSeasonEliminations,
   getMurderableIds,
+  getUpcomingPredictionOpening,
 } from "../../../utils/predictions";
 import { ShowFormats, type Prediction, type Team } from "../../../utils/Constants";
 import type { RootState } from "../../../redux/store";
@@ -68,7 +69,7 @@ const Predictions = () => {
   });
 
   const isDaily = currShow?.rankingMode === "DAILY";
-  const nextEpisode = currSeason && !isDaily ? getNextPredictableEpisode(currSeason, currShow?.rankingMode, now, currShow?.format) : null;
+  const nextEpisode = currSeason && !isDaily ? getNextPredictableEpisode(currSeason, currShow?.rankingMode, now, currShow?.format, currShow) : null;
   const remaining = useMemo(() => {
     if (!currSeason || !nextEpisode) return [];
     const ids = new Set(
@@ -150,8 +151,15 @@ const Predictions = () => {
     if (isSeasonEnded(currSeason, now)) return <p className="prediction-placeholder">This season has ended. Predictions are closed.</p>;
     if (!nextEpisode && currShow?.format === ShowFormats.TRAITORS && now < getFirstAirMs(currSeason))
       return <p className="prediction-placeholder">Episode predictions open once the first episode airs.{traitorPicksOpen ? " Until then, predict who the Traitors are above." : ""}</p>;
-    if (!nextEpisode)
+    if (!nextEpisode) {
+      // An episode is on air: the next one's prediction opens when it ends.
+      const upcoming = getUpcomingPredictionOpening(currSeason, currShow?.rankingMode, now, currShow?.format, currShow);
+      if (upcoming) {
+        const label = upcoming.episode.isFinale ? "the finale" : `episode ${upcoming.episode.episodeNumber}`;
+        return <p className="prediction-placeholder">Predictions for {label} open when the current episode ends, in {formatDuration(upcoming.opensAt - now)}.</p>;
+      }
       return <p className="prediction-placeholder">The next episode hasn't been scheduled yet. Check back once it has an air date.</p>;
+    }
 
     const airMs = new Date(nextEpisode.airDate as string).getTime();
     const heading = (

@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { addShow, deleteShow, getPredictionName, updateShowDisplayFullName, updateShowFormat, updateShowRankingMode } from "../../../utils/util";
+import { addShow, deleteShow, getPredictionName, updateShowDisplayFullName, updateShowEpisodeLength, updateShowFormat, updateShowRankingMode } from "../../../utils/util";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { RankingModes, ShowFormats, type RankingMode, type Show, type ShowFormat } from "../../../utils/Constants";
@@ -7,7 +7,53 @@ import * as AdminUI from "../../../utils/AdminComponents";
 import { showsQueryKey, useShows } from "../../../hooks/queries";
 import { slugifyShowName } from "../../../utils/slug";
 import AdminShowLogo from "../AdminShowLogo/AdminShowLogo";
-import { getCurrentSeason } from "../../../utils/episodeRankability";
+import { DEFAULT_EPISODE_LENGTH_MINUTES, getCurrentSeason } from "../../../utils/episodeRankability";
+
+// The show's default episode length, used by every episode without its own
+// (set per episode in the episode list's Edit). Keyed by show id where it's
+// rendered, so an unsaved value doesn't carry over to another show.
+const EpisodeLengthSetting = ({ show }: { show: Show }) => {
+    const qc = useQueryClient();
+    const saved = show.episodeLengthMinutes ?? DEFAULT_EPISODE_LENGTH_MINUTES;
+    const [input, setInput] = useState(String(saved));
+    const minutes = Number(input);
+    const valid = Number.isInteger(minutes) && minutes >= 1 && minutes <= 600;
+    const save = useMutation({
+        mutationFn: () => updateShowEpisodeLength(show.id, minutes),
+        onSuccess: () => {
+            qc.setQueryData<Show[]>(showsQueryKey(), old => old?.map(s => s.id === show.id ? { ...s, episodeLengthMinutes: minutes } : s));
+            qc.invalidateQueries({ queryKey: showsQueryKey() });
+        },
+    });
+    return (
+        <AdminUI.SettingRow
+            label="Episode length"
+            hint={valid
+                ? "Ranking opens, and the next episode's prediction opens, this long after each episode starts. Episodes with their own length keep it."
+                : "Enter a whole number of minutes from 1 to 600."}
+        >
+            <span className="w-[5rem]">
+                <AdminUI.Input
+                    type="number"
+                    min={1}
+                    max={600}
+                    aria-label="Default episode length in minutes"
+                    value={input}
+                    onChange={e => { save.reset(); setInput(e.target.value); }}
+                />
+            </span>
+            <span className="text-xs text-[#888]">minutes</span>
+            <AdminUI.SecondaryButton
+                aria-label="Save episode length"
+                onClick={() => save.mutate()}
+                disabled={!valid || minutes === saved || save.isPending}
+            >
+                {save.isPending ? 'Saving...' : 'Save'}
+            </AdminUI.SecondaryButton>
+            {save.isError && <AdminUI.ErrorMsg />}
+        </AdminUI.SettingRow>
+    );
+};
 
 interface AdminShowsProps {
     showId?: string;
@@ -166,6 +212,8 @@ const AdminShows = ({ showId }: AdminShowsProps) => {
                             )}
                             {updateMode.isError && <AdminUI.ErrorMsg />}
                         </AdminUI.SettingRow>
+                        {/* Daily shows rank by calendar day, so length doesn't apply. */}
+                        {currShow.rankingMode !== RankingModes.DAILY && <EpisodeLengthSetting key={currShow.id} show={currShow} />}
                         <AdminUI.SettingRow
                             label="Prediction names"
                             hint={<>Predictions shows “{getPredictionName(exampleContestant, currShow)}” rather than “{getPredictionName(exampleContestant, { displayFullName: !currShow.displayFullName })}”. Contestant icons always use first names.</>}

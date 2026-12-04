@@ -12,6 +12,7 @@ import {
   getPredictionStandings,
   getAiredEpisodes,
   getNextPredictableEpisode,
+  getUpcomingPredictionOpening,
   getRemainingContestantIds,
   isPredictionOpen,
 } from "./predictions";
@@ -72,7 +73,11 @@ describe("next and aired episodes", () => {
   } as Season;
 
   it("skips no-elimination episodes when finding the next one", () => {
-    expect(getNextPredictableEpisode(season, "EPISODE", NOW)?.id).toBe("e3");
+    // Episode 3 opens once episode 2 (no elimination, so not predictable
+    // itself) has finished: an hour after it starts.
+    const e2End = new Date(future).getTime() + 60 * 60 * 1000;
+    expect(getNextPredictableEpisode(season, "EPISODE", NOW)).toBeNull();
+    expect(getNextPredictableEpisode(season, "EPISODE", e2End)?.id).toBe("e3");
   });
 
   it("lists aired real episodes newest first", () => {
@@ -328,5 +333,41 @@ describe("getMurderableIds", () => {
     expect(getMurderableIds(contestants, 3, season).has("r")).toBe(true);
     // ...but not for episode 4's.
     expect(getMurderableIds(contestants, 4, season).has("r")).toBe(false);
+  });
+});
+
+describe("predictions open once the previous episode ends", () => {
+  const air1 = new Date(NOW - 30 * 60 * 1000).toISOString(); // on air for 30 min
+  const air2 = new Date(NOW + 7 * 86400000).toISOString();
+  const season = {
+    id: "se1",
+    showId: "s1",
+    seasonNumber: 1,
+    contestants: [],
+    episodes: [
+      { id: "e1", episodeNumber: 1, seasonId: "se1", airDate: air1 },
+      { id: "e2", episodeNumber: 2, seasonId: "se1", airDate: air2 },
+    ],
+  } as Season;
+
+  it("keeps the next episode closed while the current one is on air", () => {
+    expect(getNextPredictableEpisode(season, "EPISODE", NOW)).toBeNull();
+    // An hour by default: open 30 minutes from now.
+    expect(getNextPredictableEpisode(season, "EPISODE", NOW + 30 * 60 * 1000)?.id).toBe("e2");
+  });
+
+  it("uses the show's default length and the episode's own", () => {
+    expect(getNextPredictableEpisode(season, "EPISODE", NOW + 30 * 60 * 1000, undefined, { episodeLengthMinutes: 90 })).toBeNull();
+    expect(getNextPredictableEpisode(season, "EPISODE", NOW + 60 * 60 * 1000, undefined, { episodeLengthMinutes: 90 })?.id).toBe("e2");
+    const long = { ...season, episodes: [{ ...season.episodes[0], lengthMinutes: 120 }, season.episodes[1]] } as Season;
+    expect(getNextPredictableEpisode(long, "EPISODE", NOW + 60 * 60 * 1000, undefined, { episodeLengthMinutes: 90 })).toBeNull();
+  });
+
+  it("says which episode opens next, and when", () => {
+    const upcoming = getUpcomingPredictionOpening(season, "EPISODE", NOW);
+    expect(upcoming?.episode.id).toBe("e2");
+    expect(upcoming?.opensAt).toBe(new Date(air1).getTime() + 60 * 60 * 1000);
+    // Once it's open there's nothing to wait for.
+    expect(getUpcomingPredictionOpening(season, "EPISODE", NOW + 30 * 60 * 1000)).toBeNull();
   });
 });

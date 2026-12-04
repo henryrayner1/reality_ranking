@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { addSeason, changeCurrentSeason, deleteSeason, setEpisodeEliminationCount, updateSeasonEndDate, updateSeasonPremiereDate, updateSeasonStartDate } from "../../../utils/util";
+import { addSeason, changeCurrentSeason, deleteSeason, setEpisodeEliminationCount, updateSeasonEndDate, updateSeasonPremiereDate, updateSeasonStartDate, isoToDateTimeLocal } from "../../../utils/util";
 import { useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { RankingModes, ShowFormats, type Season } from "../../../utils/Constants";
@@ -20,14 +20,7 @@ const isoToDateInput = (value?: string | null): string => value ? value.slice(0,
 // End date + time is entered in the admin's local time zone (same convention
 // as AdminEpisodes' air date/time inputs) via a datetime-local input, whose
 // value is a zone-less "YYYY-MM-DDTHH:mm" string — stored as a real ISO
-// instant.
-const isoToDateTimeLocal = (value?: string | null): string => {
-  if (!value) return '';
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
+// instant. See isoToDateTimeLocal in utils/util.ts.
 const formatEndDate = (value: string): string =>
   new Date(value).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 

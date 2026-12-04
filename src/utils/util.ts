@@ -131,7 +131,8 @@ export const addEpisode = async ( episode: Partial<Episode>) => {
     headers: {
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ seasonId: episode.seasonId, airDate: episode.airDate }),
+    // lengthMinutes only for an episode that differs from the show's default.
+    body: JSON.stringify({ seasonId: episode.seasonId, airDate: episode.airDate, lengthMinutes: episode.lengthMinutes }),
   });
   if (!createRes.ok) {
     const msg = await createRes.text().catch(() => 'Failed to create episode');
@@ -151,6 +152,22 @@ export const deleteEpisode = async (episodeId: string) => {
   }
   const deleteData = await deleteRes.json();
   return deleteData;
+};
+
+// Edits an episode's air time and/or length (null = the show's default).
+// Throws with the server's message, e.g. an air time out of order with the
+// neighbouring episodes.
+export const updateEpisode = async (episodeId: string, changes: { airDate?: string; lengthMinutes?: number | null }) => {
+  const res = await apiFetch(`/api/episodes/${episodeId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(changes),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.error ?? 'Failed to update episode');
+  }
+  return res.json();
 };
 
 export const setEpisodeFinale = async (episodeId: string, isFinale: boolean) => {
@@ -699,6 +716,19 @@ export const updateShowDisplayFullName = async (showId: string, displayFullName:
   return response.json();
 };
 
+// The show's default episode length in minutes (see getEpisodeLengthMinutes).
+export const updateShowEpisodeLength = async (showId: string, episodeLengthMinutes: number) => {
+  const response = await apiFetch('/api/shows/update', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ showId, episodeLengthMinutes }),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to update show: ${response.status}`);
+  }
+  return response.json();
+};
+
 export const updateShowFormat = async (showId: string, format: ShowFormat) => {
   const response = await apiFetch('/api/shows/update', {
     method: 'POST',
@@ -1065,4 +1095,15 @@ export const getWinnerTeamGroups = (
 ): Record<Team, string[]> | null => {
   const groups = splitByWinnerTeam(ids, episodeNumber, season);
   return groups.FAITHFUL.length > 0 && groups.TRAITOR.length > 0 ? groups : null;
+};
+
+// A datetime-local input's value ("YYYY-MM-DDTHH:mm", no time zone) for an
+// ISO instant, in the admin's local time zone. `new Date(value)` turns the
+// input's value back into the instant. Empty for a missing/invalid date.
+export const isoToDateTimeLocal = (value?: string | null): string => {
+  if (!value) return '';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
