@@ -49,6 +49,17 @@ describe("RankingCountdown", () => {
     const episodes: Episode[] = [{ id: "e1", episodeNumber: 1, seasonId: "s1", airDate: "2026-01-03T00:00:00.000Z" }];
     render(<RankingCountdown episodes={episodes} startDate="2025-12-01T00:00:00.000Z" />);
     expect(screen.getByText(/Pre-season ranking locks in 2d 0h/)).toBeInTheDocument();
+    expect(screen.getByText(/Episode 1 airs in 2d 0h/)).toBeInTheDocument();
+    // Episode 1's ranking only matters once the pre-season has locked.
+    expect(screen.queryByText(/Ranking opens in/)).not.toBeInTheDocument();
+  });
+
+  it("shows 'ranking opens in' again once the pre-season has locked", () => {
+    vi.setSystemTime(new Date("2026-01-03T00:30:00.000Z"));
+    const episodes: Episode[] = [{ id: "e1", episodeNumber: 1, seasonId: "s1", airDate: "2026-01-03T00:00:00.000Z" }];
+    render(<RankingCountdown episodes={episodes} startDate="2025-12-01T00:00:00.000Z" />);
+    expect(screen.queryByText(/Pre-season ranking locks in/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Ranking opens in 30m/)).toBeInTheDocument();
   });
 
   it("DAILY mode with no premiere date announced yet", () => {
