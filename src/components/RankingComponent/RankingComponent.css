@@ -732,16 +732,3 @@
 .ranking-panel > .ranking-team-note {
   contain: inline-size;
 }
-
-/* While the panel animates between shows' sizes (useAnimatedResize), it's
-   briefly narrower/shorter than its content: clip that instead of flashing
-   the grid's horizontal scrollbar. overflow-clip-margin keeps the cards'
-   shadows from being cut off where supported. */
-.ranking-panel.is-resizing {
-  overflow: clip;
-  overflow-clip-margin: 1rem;
-}
-
-.ranking-panel.is-resizing .ranking-grid {
-  overflow-x: hidden;
-}
