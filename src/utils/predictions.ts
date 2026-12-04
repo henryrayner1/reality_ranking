@@ -1,28 +1,50 @@
 import type { Contestant, Episode, EliminationEntry, PredictionInsightsEpisode, Season, Team } from "./Constants";
 import { getTeamAsOf, getWinnerGroupTeam } from "./util";
-import { getFirstAirMs, isPreSeasonOpen, isSeasonEnded } from "./episodeRankability";
+import { getEpisodeEndMs, getFirstAirMs, isPreSeasonOpen, isSeasonEnded, type EpisodeLengthShow } from "./episodeRankability";
 
 // Kept in sync by hand with backend/src/utils/predictions.ts. If the two
 // drift, the page offers a prediction the server then rejects (or hides one
 // it would accept).
 
-type PredictionEpisode = Pick<Episode, "airDate" | "isPreSeason" | "isFinale" | "eliminationCount">;
+type PredictionEpisode = Pick<Episode, "airDate" | "isPreSeason" | "isFinale" | "eliminationCount"> & { episodeNumber?: number };
+type PredictionSeason = Omit<Parameters<typeof getFirstAirMs>[0], "episodes"> & {
+  endDate?: string | null;
+  episodes?: Pick<Episode, "airDate" | "isPreSeason" | "episodeNumber" | "lengthMinutes">[];
+};
+
+// When the episode before this one finishes airing (its air time plus its
+// length), or -Infinity if there's no earlier scheduled episode. The next
+// episode's prediction only opens then, so nobody predicts episode N+1 while
+// episode N is still on air.
+export const getPreviousEpisodeEndMs = (
+  episode: PredictionEpisode,
+  season: PredictionSeason,
+  show?: EpisodeLengthShow
+): number => {
+  if (episode.episodeNumber == null) return -Infinity;
+  const prev = (season.episodes ?? [])
+    .filter((e) => !e.isPreSeason && !!e.airDate && e.episodeNumber < episode.episodeNumber!)
+    .sort((a, b) => b.episodeNumber - a.episodeNumber)[0];
+  return prev ? getEpisodeEndMs(prev, show) : -Infinity;
+};
 
 // A prediction can be made (or changed) for an episode of a "By episode"
-// show until the moment it airs, as long as somebody actually leaves in it
-// (eliminationCount > 0) or it's the finale, and the season hasn't ended.
-// DAILY shows aren't supported.
+// show from when the previous episode finishes until the moment it airs, as
+// long as somebody actually leaves in it (eliminationCount > 0) or it's the
+// finale, and the season hasn't ended. DAILY shows aren't supported.
 export const isPredictionOpen = (
   episode: PredictionEpisode,
-  season: Parameters<typeof getFirstAirMs>[0] & { endDate?: string | null },
+  season: PredictionSeason,
   rankingMode: string | undefined,
   now: number = Date.now(),
-  format?: string
+  format?: string,
+  show?: EpisodeLengthShow
 ): boolean => {
   if (rankingMode === "DAILY") return false;
   if (episode.isPreSeason || !episode.airDate) return false;
   const airMs = new Date(episode.airDate).getTime();
   if (Number.isNaN(airMs) || now >= airMs) return false;
+  if (now < getPreviousEpisodeEndMs(episode, season, show)) return false;
   if (isSeasonEnded(season, now)) return false;
   // The Traitors: nothing is predictable until the first episode has aired.
   // Before then the only prediction is the pre-season "who are the
@@ -80,9 +102,29 @@ export const getNextPredictableEpisode = (
   season: Season,
   rankingMode: string | undefined,
   now: number = Date.now(),
-  format?: string
+  format?: string,
+  show?: EpisodeLengthShow
 ): Episode | null =>
-  getRealEpisodes(season).find((e) => isPredictionOpen(e, season, rankingMode, now, format)) ?? null;
+  getRealEpisodes(season).find((e) => isPredictionOpen(e, season, rankingMode, now, format, show)) ?? null;
+
+// While an episode is on air nothing is predictable yet: the next one opens
+// once it finishes. Returns that next episode and when it opens, for the
+// Predictions page's "opens in" note, or null if nothing is waiting on that.
+export const getUpcomingPredictionOpening = (
+  season: Season,
+  rankingMode: string | undefined,
+  now: number = Date.now(),
+  format?: string,
+  show?: EpisodeLengthShow
+): { episode: Episode; opensAt: number } | null => {
+  for (const e of getRealEpisodes(season)) {
+    if (!e.airDate || new Date(e.airDate).getTime() <= now) continue;
+    const opensAt = getPreviousEpisodeEndMs(e, season, show);
+    if (opensAt <= now) return null;
+    return isPredictionOpen(e, season, rankingMode, opensAt, format, show) ? { episode: e, opensAt } : null;
+  }
+  return null;
+};
 
 // Episodes that have already aired (prediction window closed), newest first.
 export const getAiredEpisodes = (season: Season, now: number = Date.now()): Episode[] =>

@@ -258,7 +258,7 @@ export default function rankingsRouter(prisma: PrismaClient) {
 
     const episode = await prisma.episode.findUnique({
       where: { id: body.episodeId },
-      select: { airDate: true, dayKey: true, isBackfilled: true, isPreSeason: true, episodeNumber: true, seasonId: true, season: { select: { endDate: true, startDate: true, premiereDate: true, ...winnerTeamSeasonSelect, show: { select: { rankingMode: true, format: true } } } } },
+      select: { airDate: true, lengthMinutes: true, dayKey: true, isBackfilled: true, isPreSeason: true, episodeNumber: true, seasonId: true, season: { select: { endDate: true, startDate: true, premiereDate: true, ...winnerTeamSeasonSelect, show: { select: { rankingMode: true, format: true, episodeLengthMinutes: true } } } } },
     });
     if (!episode) {
       return res.status(404).json({ error: "Episode not found" });
@@ -267,7 +267,7 @@ export default function rankingsRouter(prisma: PrismaClient) {
       if (!isPreSeasonOpen(episode.season)) {
         return res.status(403).json({ error: "Pre-season ranking isn't open — it opens at the season's start date and locks once the first episode airs" });
       }
-    } else if (!isRankableNow(episode, episode.season.show.rankingMode)) {
+    } else if (!isRankableNow(episode, episode.season.show.rankingMode, episode.season.show)) {
       return res.status(403).json({ error: "Ranking is not yet open for this episode" });
     }
     if (episode.isBackfilled) {
@@ -352,7 +352,7 @@ export default function rankingsRouter(prisma: PrismaClient) {
     const episodeIds = [...new Set(rankingRows.map((r) => r.episodeId))];
     const episodes = await prisma.episode.findMany({
       where: { id: { in: episodeIds } },
-      select: { id: true, airDate: true, dayKey: true, isBackfilled: true, isPreSeason: true, episodeNumber: true, seasonId: true, season: { select: { endDate: true, startDate: true, premiereDate: true, ...winnerTeamSeasonSelect, show: { select: { rankingMode: true, format: true } } } } },
+      select: { id: true, airDate: true, lengthMinutes: true, dayKey: true, isBackfilled: true, isPreSeason: true, episodeNumber: true, seasonId: true, season: { select: { endDate: true, startDate: true, premiereDate: true, ...winnerTeamSeasonSelect, show: { select: { rankingMode: true, format: true, episodeLengthMinutes: true } } } } },
     });
     const episodeById = new Map(episodes.map((e) => [e.id, e]));
     const notRankable = rankingRows.some((r) => {
@@ -360,7 +360,7 @@ export default function rankingsRouter(prisma: PrismaClient) {
       if (!episode || episode.isBackfilled) return true;
       return episode.isPreSeason
         ? !isPreSeasonOpen(episode.season)
-        : !isRankableNow(episode, episode.season.show.rankingMode);
+        : !isRankableNow(episode, episode.season.show.rankingMode, episode.season.show);
     });
     if (notRankable) {
       return res.status(403).json({ error: "One or more episodes are not yet open for ranking" });

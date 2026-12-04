@@ -1,4 +1,4 @@
-import { getFirstAirMs, isPreSeasonOpen, isSeasonEnded } from "./episodeRankability.js";
+import { getEpisodeEndMs, getFirstAirMs, isPreSeasonOpen, isSeasonEnded, type EpisodeLengthShow } from "./episodeRankability.js";
 
 // Kept in sync by hand with src/utils/predictions.ts on the frontend. If the
 // two drift, the page offers a prediction the server then rejects (or hides
@@ -9,23 +9,47 @@ type PredictionEpisode = {
   isPreSeason?: boolean;
   isFinale?: boolean;
   eliminationCount?: number;
+  episodeNumber?: number;
+};
+
+type PredictionSeason = {
+  premiereDate?: Date | string | null;
+  endDate?: Date | string | null;
+  episodes: { airDate: Date | string | null; isPreSeason?: boolean; episodeNumber?: number; lengthMinutes?: number | null }[];
+};
+
+// When the episode before this one finishes airing (air time plus length),
+// or -Infinity if there's no earlier scheduled episode: the next episode's
+// prediction only opens then. Same as the frontend's getPreviousEpisodeEndMs.
+export const getPreviousEpisodeEndMs = (
+  episode: PredictionEpisode,
+  season: PredictionSeason,
+  show?: EpisodeLengthShow
+): number => {
+  if (episode.episodeNumber == null) return -Infinity;
+  const prev = season.episodes
+    .filter((e) => !e.isPreSeason && !!e.airDate && e.episodeNumber != null && e.episodeNumber < episode.episodeNumber!)
+    .sort((a, b) => b.episodeNumber! - a.episodeNumber!)[0];
+  return prev ? getEpisodeEndMs(prev, show) : -Infinity;
 };
 
 // A prediction can be made (or changed) for an episode of a "By episode"
-// show until the moment it airs, as long as somebody actually leaves in it
-// (eliminationCount > 0) or it's the finale, and the season hasn't ended.
-// DAILY shows aren't supported.
+// show from when the previous episode finishes until the moment it airs, as
+// long as somebody actually leaves in it (eliminationCount > 0) or it's the
+// finale, and the season hasn't ended. DAILY shows aren't supported.
 export const isPredictionOpen = (
   episode: PredictionEpisode,
-  season: Parameters<typeof getFirstAirMs>[0] & { endDate?: Date | string | null },
+  season: PredictionSeason,
   rankingMode: "EPISODE" | "DAILY",
   now: number = Date.now(),
-  format?: string
+  format?: string,
+  show?: EpisodeLengthShow
 ): boolean => {
   if (rankingMode !== "EPISODE") return false;
   if (episode.isPreSeason || !episode.airDate) return false;
   const airMs = new Date(episode.airDate).getTime();
   if (Number.isNaN(airMs) || now >= airMs) return false;
+  if (now < getPreviousEpisodeEndMs(episode, season, show)) return false;
   if (isSeasonEnded(season, now)) return false;
   // The Traitors: nothing is predictable until the first episode has aired
   // (the pre-season Traitor picks are the only prediction before then).

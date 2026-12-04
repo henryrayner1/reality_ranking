@@ -57,6 +57,37 @@ describe("AdminEpisodes", () => {
     );
   });
 
+  it("leaves the length to the show's default unless it's changed", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(queries, "useShows").mockReturnValue({ data: [{ ...episodeShow, episodeLengthMinutes: 90 }], isLoading: false } as any);
+    renderWithProviders(<AdminEpisodes showId="s1" seasonId="se1" />);
+
+    const dateInput = document.querySelector('input[type="date"]') as HTMLInputElement;
+    const length = screen.getByRole("spinbutton", { name: "Length in minutes" });
+    expect(length).toHaveValue(90);
+    await user.type(dateInput, "2026-02-01");
+    await user.click(screen.getByText("Add episode", { selector: "button" }));
+    expect((util.addEpisode as any).mock.calls[0][0]).not.toHaveProperty("lengthMinutes");
+
+    await user.type(dateInput, "2026-02-08");
+    await user.clear(length);
+    await user.type(length, "120");
+    expect(screen.getByText(/Custom: the show's default is 90 minutes/)).toBeInTheDocument();
+    await user.click(screen.getByText("Add episode", { selector: "button" }));
+    expect(util.addEpisode).toHaveBeenLastCalledWith(expect.objectContaining({ lengthMinutes: 120 }));
+  });
+
+  it("won't add an episode with a length out of range", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(queries, "useShows").mockReturnValue({ data: [episodeShow], isLoading: false } as any);
+    renderWithProviders(<AdminEpisodes showId="s1" seasonId="se1" />);
+    await user.type(document.querySelector('input[type="date"]') as HTMLInputElement, "2026-02-01");
+    const length = screen.getByRole("spinbutton", { name: "Length in minutes" });
+    await user.clear(length);
+    await user.type(length, "0");
+    expect(screen.getByText("Add episode", { selector: "button" })).toBeDisabled();
+  });
+
   it("lists only the selected season's episodes, with formatted air dates", () => {
     vi.spyOn(queries, "useShows").mockReturnValue({ data: [episodeShow], isLoading: false } as any);
     vi.spyOn(queries, "useSeasons").mockReturnValue({

@@ -137,7 +137,7 @@ const RankingComponent2 = () => {
   const rankableEpisodes = [...(currSeason?.episodes ?? [])]
     .filter((episode) => episode.isPreSeason
       ? isPreSeasonVisible(currSeason) && !noPreSeasonWinner
-      : isRankableNow(episode, currShow?.rankingMode ?? "EPISODE") || (finalePending && episode.id === finaleEpisodeId))
+      : isRankableNow(episode, currShow?.rankingMode ?? "EPISODE", currShow) || (finalePending && episode.id === finaleEpisodeId))
     .sort((a, b) => a.episodeNumber - b.episodeNumber);
 
   // eliminations is fetched once per user across every show/season (see
@@ -903,7 +903,7 @@ const RankingComponent2 = () => {
           <>
             {/* Fed the full, unfiltered episode list (not rankableEpisodes) —
                 it needs to see not-yet-rankable episodes to find "next up". */}
-            <RankingCountdown episodes={currSeason?.episodes ?? []} rankingMode={currShow?.rankingMode} premiereDate={currSeason?.premiereDate} startDate={currSeason?.startDate} endDate={currSeason?.endDate} resultsPending={finalePending} />
+            <RankingCountdown episodes={currSeason?.episodes ?? []} rankingMode={currShow?.rankingMode} episodeLengthMinutes={currShow?.episodeLengthMinutes} premiereDate={currSeason?.premiereDate} startDate={currSeason?.startDate} endDate={currSeason?.endDate} resultsPending={finalePending} />
             <main className="rankings-main">
               {/* Not fullPage: mid-viewport lands on the countdown on mobile,
                   where the top bar is much taller. */}

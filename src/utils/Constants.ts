@@ -34,6 +34,9 @@ export interface Episode {
   // The Traitors: how many of eliminationCount are murders (the rest are
   // banishments); each is predicted separately.
   murderCount?: number;
+  // Length in minutes when it differs from the show's default
+  // (Show.episodeLengthMinutes); null = the default. See getEpisodeLengthMinutes.
+  lengthMinutes?: number | null;
   eliminations?: Elimination[];
 }
 
@@ -154,6 +157,9 @@ export interface Show {
   // Predictions page shows full names instead of first names.
   displayFullName?: boolean;
   format?: ShowFormat;
+  // Default episode length in minutes (60 server-side); ranking opens, and
+  // the next prediction opens, once an episode has finished.
+  episodeLengthMinutes?: number;
 }
 
 export interface Season {

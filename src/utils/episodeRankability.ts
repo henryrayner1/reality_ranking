@@ -1,35 +1,44 @@
 import type { Episode, Season, Show } from "./Constants";
 
-// Assumed fixed episode runtime used to compute when ranking opens.
-// Kept in sync by hand with backend/src/utils/episodeRankability.ts —
-// check both if this assumption ever changes.
-export const EPISODE_DURATION_MS = 60 * 60 * 1000; // 1 hour
+// An episode's length: its own (Episode.lengthMinutes, set in Admin for
+// outliers like a two-hour finale), else its show's default
+// (Show.episodeLengthMinutes), else an hour. Ranking for an episode opens
+// once it has finished (airDate + length), and so does the next episode's
+// prediction. Kept in sync by hand with backend/src/utils/episodeRankability.ts.
+export const DEFAULT_EPISODE_LENGTH_MINUTES = 60;
 
-// Episodes with no airDate are treated as "never rankable" rather than
-// "always rankable" — the admin form requires an air date in practice, so
-// this only matters for hypothetical bad data, and failing closed never
-// leaks a spoiler.
-export const getRankingOpensAt = (airDate: string | null | undefined): number => {
-  if (!airDate) return Infinity;
-  const airTimeMs = new Date(airDate).getTime();
+export type EpisodeLengthShow = { episodeLengthMinutes?: number | null } | null | undefined;
+
+export const getEpisodeLengthMinutes = (
+  episode: { lengthMinutes?: number | null },
+  show?: EpisodeLengthShow
+): number => episode.lengthMinutes ?? show?.episodeLengthMinutes ?? DEFAULT_EPISODE_LENGTH_MINUTES;
+
+// When the episode finishes airing. Episodes with no airDate are treated as
+// "never finished" (never rankable) rather than "always" — the admin form
+// requires an air date in practice, so this only matters for hypothetical
+// bad data, and failing closed never leaks a spoiler.
+export const getEpisodeEndMs = (
+  episode: { airDate?: string | null; lengthMinutes?: number | null },
+  show?: EpisodeLengthShow
+): number => {
+  if (!episode.airDate) return Infinity;
+  const airTimeMs = new Date(episode.airDate).getTime();
   if (Number.isNaN(airTimeMs)) return Infinity;
-  return airTimeMs + EPISODE_DURATION_MS;
+  return airTimeMs + getEpisodeLengthMinutes(episode, show) * 60_000;
 };
 
-export const isEpisodeRankable = (
-  airDate: string | null | undefined,
-  now: number = Date.now()
-): boolean => now >= getRankingOpensAt(airDate);
-
-// Convenience overloads that take the whole Episode object, since most call
-// sites already have one.
-export const getEpisodeRankingOpensAt = (episode: Pick<Episode, "airDate">): number =>
-  getRankingOpensAt(episode.airDate);
+// Ranking opens once the episode has finished.
+export const getEpisodeRankingOpensAt = (
+  episode: Pick<Episode, "airDate" | "lengthMinutes">,
+  show?: EpisodeLengthShow
+): number => getEpisodeEndMs(episode, show);
 
 export const isEpisodeRankableNow = (
-  episode: Pick<Episode, "airDate">,
+  episode: Pick<Episode, "airDate" | "lengthMinutes">,
+  show?: EpisodeLengthShow,
   now: number = Date.now()
-): boolean => isEpisodeRankable(episode.airDate, now);
+): boolean => now >= getEpisodeEndMs(episode, show);
 
 // DAILY-mode shows rank on an America/New_York (Eastern) calendar day, not
 // per-episode — chosen since Big Brother (the first daily show) airs on a US
@@ -102,7 +111,7 @@ export const isDailyRankable = (
 ): boolean => {
   if (!dayKey) return false;
   // Once a day's row opens it stays rankable forever after, mirroring
-  // isEpisodeRankable — otherwise past days drop out of rankableEpisodes
+  // isEpisodeRankableNow — otherwise past days drop out of rankableEpisodes
   // entirely instead of surfacing as read-only pastRankings columns.
   return dayKey <= getTodayDayKey(now);
 };
@@ -115,13 +124,14 @@ export const getDailyResetAt = (now: number = Date.now()): number => {
 };
 
 export const isRankableNow = (
-  episode: Pick<Episode, "airDate" | "dayKey">,
+  episode: Pick<Episode, "airDate" | "dayKey" | "lengthMinutes">,
   rankingMode: "EPISODE" | "DAILY",
+  show?: EpisodeLengthShow,
   now: number = Date.now()
 ): boolean =>
   rankingMode === "DAILY"
     ? isDailyRankable(episode.dayKey, now)
-    : isEpisodeRankable(episode.airDate, now);
+    : isEpisodeRankableNow(episode, show, now);
 
 export const formatDuration = (ms: number): string => {
   if (ms <= 0) return "0m";

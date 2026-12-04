@@ -2,22 +2,37 @@ import { getTodayDayKey } from "./dailyEpisode.js";
 
 // Kept in sync by hand with src/utils/episodeRankability.ts on the frontend.
 // If this drifts, the two apps disagree about when an episode opens for
-// ranking — check both when changing episode-duration assumptions.
-export const EPISODE_DURATION_MS = 60 * 60 * 1000; // 1 hour
+// ranking. An episode's length is its own lengthMinutes, else its show's
+// episodeLengthMinutes, else an hour; ranking opens once it has finished.
+export const DEFAULT_EPISODE_LENGTH_MINUTES = 60;
 
-export const isEpisodeRankable = (
-  airDate: Date | string | null | undefined,
-  now: number = Date.now()
-): boolean => {
-  if (!airDate) return false; // no airDate => never rankable, matches frontend default
-  const airTimeMs = new Date(airDate).getTime();
-  if (Number.isNaN(airTimeMs)) return false;
-  return now >= airTimeMs + EPISODE_DURATION_MS;
+export type EpisodeLengthShow = { episodeLengthMinutes?: number | null } | null | undefined;
+
+export const getEpisodeLengthMinutes = (
+  episode: { lengthMinutes?: number | null },
+  show?: EpisodeLengthShow
+): number => episode.lengthMinutes ?? show?.episodeLengthMinutes ?? DEFAULT_EPISODE_LENGTH_MINUTES;
+
+// When the episode finishes airing; no airDate => never (never rankable).
+export const getEpisodeEndMs = (
+  episode: { airDate?: Date | string | null; lengthMinutes?: number | null },
+  show?: EpisodeLengthShow
+): number => {
+  if (!episode.airDate) return Infinity;
+  const airTimeMs = new Date(episode.airDate).getTime();
+  if (Number.isNaN(airTimeMs)) return Infinity;
+  return airTimeMs + getEpisodeLengthMinutes(episode, show) * 60_000;
 };
+
+export const isEpisodeRankableNow = (
+  episode: { airDate?: Date | string | null; lengthMinutes?: number | null },
+  show?: EpisodeLengthShow,
+  now: number = Date.now()
+): boolean => now >= getEpisodeEndMs(episode, show);
 
 // DAILY-mode shows: rankable once the row's dayKey has opened (today or
 // earlier, America/New_York calendar day) — stays rankable afterward,
-// mirroring isEpisodeRankable, so a user can still submit for a past day
+// mirroring isEpisodeRankableNow, so a user can still submit for a past day
 // they haven't ranked yet.
 export const isDailyRankable = (
   dayKey: string | null | undefined,
@@ -28,13 +43,14 @@ export const isDailyRankable = (
 };
 
 export const isRankableNow = (
-  episode: { airDate: Date | string | null; dayKey?: string | null },
+  episode: { airDate: Date | string | null; dayKey?: string | null; lengthMinutes?: number | null },
   rankingMode: "EPISODE" | "DAILY",
+  show?: EpisodeLengthShow,
   now: number = Date.now()
 ): boolean =>
   rankingMode === "DAILY"
     ? isDailyRankable(episode.dayKey, now)
-    : isEpisodeRankable(episode.airDate, now);
+    : isEpisodeRankableNow(episode, show, now);
 
 // A season with an endDate stops accepting rankings at that exact moment
 // (date + time, chosen by an admin) — independent of whether an individual
