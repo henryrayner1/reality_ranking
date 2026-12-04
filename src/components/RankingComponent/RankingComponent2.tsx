@@ -20,6 +20,7 @@ import { slugifyShowName } from "../../utils/slug";
 import PageLoading from "../PageLoading/PageLoading";
 import TraitorsWinnerHelp from "../TraitorsWinnerHelp/TraitorsWinnerHelp";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
+import { useAnimatedResize } from "../../hooks/useAnimatedResize";
 
 const emptyActiveEpisodesByType = (): Record<RankType, Set<string>> => ({
   FAVORITE: new Set<string>(),
@@ -198,6 +199,11 @@ const RankingComponent2 = () => {
       grid.scrollLeft = grid.scrollWidth;
     });
   }, [loadingFlag, currSeason?.id, rankableEpisodes.length, currSeason?.contestants?.length, rankingType]);
+
+  // Switching shows animates the table's size (and, since it's centered, its
+  // position) instead of jumping. enabled flips with loadingFlag so the hook's
+  // ResizeObserver attaches once the panel is actually mounted.
+  useAnimatedResize(panelRef, showId, { enabled: !loadingFlag });
 
   // The Traitors' Winner ranking: each team is ranked in its own card,
   // numbered from 1, plus a pick of which team wins; the server stacks the
