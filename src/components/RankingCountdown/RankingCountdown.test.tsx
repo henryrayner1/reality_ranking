@@ -17,13 +17,13 @@ describe("RankingCountdown", () => {
     expect(screen.getByText("No upcoming episodes scheduled.")).toBeInTheDocument();
   });
 
-  it("shows time until the episode airs when it hasn't aired yet", () => {
+  it("only shows time until the episode airs when it hasn't aired yet", () => {
     const episodes: Episode[] = [
       { id: "e1", episodeNumber: 3, seasonId: "s1", airDate: "2026-01-01T02:00:00.000Z" },
     ];
     render(<RankingCountdown episodes={episodes} />);
     expect(screen.getByText(/Episode 3 airs in 2h 0m/)).toBeInTheDocument();
-    expect(screen.getByText(/Ranking opens in 3h 0m/)).toBeInTheDocument();
+    expect(screen.queryByText(/Ranking opens in/)).not.toBeInTheDocument();
   });
 
   it("only shows 'ranking opens in' once the episode has aired but ranking isn't open yet", () => {
