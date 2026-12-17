@@ -104,13 +104,13 @@ describe("finale placements", () => {
     ]);
   });
 
-  it("keeps an unplaced finalist ranked (not greyed) in the finale's Favorite column", () => {
+  it("greys an unplaced finale leaver in the finale's Favorite column, since it's a results column", () => {
     const column = buildPastRankingColumn(ranking, 2, eliminations, ids, ids, getName);
     expect(column.map((entry) => [entry.contestantId, entry.eliminated, entry.placement])).toEqual([
       ["c", false, 1],
       ["a", false, 2],
       ["b", false, 3],
-      ["d", false, undefined],
+      ["d", true, undefined],
       ["e", true, undefined],
     ]);
   });
