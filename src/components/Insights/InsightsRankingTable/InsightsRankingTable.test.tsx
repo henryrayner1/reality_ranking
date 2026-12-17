@@ -179,6 +179,45 @@ describe("InsightsRankingTable", () => {
     expect(finaleCells[2].querySelector("img")).toHaveStyle({ filter: "grayscale(100%)" });
   });
 
+  it("orders the finale column by result, not by the last ranked episode's averages", () => {
+    // Like Survivor 51: Tia went home in episode 1 but was still ranked there
+    // (Favorite), between Ann and Ben, who both went home in the episode 2
+    // finale without a placement. The finale column must not keep Tia between them.
+    const finaleSeason: Season = {
+      ...season,
+      contestants: [makeContestant("w", "Wes"), makeContestant("a", "Ann"), makeContestant("t", "Tia"), makeContestant("b", "Ben")],
+    };
+    const favoriteInsights: InsightsResponse = {
+      seasonId: "se1",
+      type: "FAVORITE",
+      episodes: [{
+        episodeId: "ep1",
+        episodeNumber: 1,
+        contestantAverages: [
+          { contestantId: "w", averagePosition: 1 },
+          { contestantId: "a", averagePosition: 2 },
+          { contestantId: "t", averagePosition: 3 },
+          { contestantId: "b", averagePosition: 4 },
+        ],
+      }],
+      overall: [],
+    };
+    const eliminations = [
+      { id: "x0", episodeId: "ep1", contestantId: "t", eliminationType: "ELIMINATED", placement: null, episode: { episodeNumber: 1 } },
+      { id: "x1", episodeId: "ep2", contestantId: "w", eliminationType: "WINNER", placement: 1, episode: { episodeNumber: 2 } },
+      { id: "x2", episodeId: "ep2", contestantId: "b", eliminationType: "ELIMINATED", placement: null, episode: { episodeNumber: 2 } },
+      { id: "x3", episodeId: "ep2", contestantId: "a", eliminationType: "ELIMINATED", placement: null, episode: { episodeNumber: 2 } },
+    ] as EliminationEntry[];
+    const { container } = render(
+      <InsightsRankingTable {...baseProps} eliminations={eliminations} currSeason={finaleSeason} favoriteInsights={favoriteInsights} winnerInsights={emptyInsights} />
+    );
+
+    // Cells 4-7 are the finale column (cells 0-3 are episode 1).
+    const finaleCells = Array.from(container.querySelectorAll(".insights-cell")).slice(4, 8);
+    expect(finaleCells.map((cell) => cell.querySelector(".contestant-icon p:last-child")?.textContent)).toEqual(["WES", "ANN", "BEN", "TIA"]);
+    finaleCells.slice(1).forEach((cell) => expect(cell.querySelector("img")).toHaveStyle({ filter: "grayscale(100%)" }));
+  });
+
   it("switches rank type tabs", async () => {
     const user = userEvent.setup();
     const setRankingType = vi.fn();

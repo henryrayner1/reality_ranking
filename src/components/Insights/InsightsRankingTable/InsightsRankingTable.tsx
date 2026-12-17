@@ -193,15 +193,36 @@ const InsightsRankingTable = (props: InsightsRankingTableProps) => {
 
   const episodeColumns = sortedEpisodes.map((episode) => {
     const placements = placementsAsOf(episode.episodeNumber);
-    if (episode.isBackfilled || episode.isFinaleOnly) {
+    if (episode.isFinaleOnly) {
+      // A results column: placed finalists, then anyone somehow still in
+      // (carried-over order), then everyone who has gone home, most recent
+      // first (A-Z within an episode), like the Ranking page's finale column.
+      // Carrying the last ranked episode's order for everyone would leave
+      // that episode's leavers mixed in among the finale's.
+      const goneBy = (id: string) => (eliminationByContestant.get(id)?.episodeNumber ?? Infinity) <= episode.episodeNumber;
+      const placedIds = placeFinalistsFirst([...placements.keys()], placements, getContestantName);
+      const stillIn = (lastRealOrder.length > 0 ? lastRealOrder : Object.keys(contestantsById)).filter((id) => !placements.has(id) && !goneBy(id));
+      const goneIds = getEliminationBackfillIds(eliminationByContestant, contestantsById, new Set([...placedIds, ...stillIn]), episode.episodeNumber);
+      const contestantIds: (string | null)[] = [...placedIds, ...stillIn, ...goneIds].slice(0, rowCount);
+      while (contestantIds.length < rowCount) contestantIds.push(null);
+      return {
+        episodeNumber: episode.episodeNumber,
+        isBackfilled: false,
+        isFinaleOnly: true,
+        placements,
+        backfillIds: new Set<string>(),
+        contestantIds,
+      };
+    }
+    if (episode.isBackfilled) {
       const carriedOrder = lastRealOrder.length > 0
         ? lastRealOrder
         : Object.keys(contestantsById).sort((a, b) => (contestantsById[a]?.name ?? "").localeCompare(contestantsById[b]?.name ?? ""));
       const carriedItems = carriedOrder.map((id, index) => ({ contestantId: id, value: index }));
       return {
         episodeNumber: episode.episodeNumber,
-        isBackfilled: !!episode.isBackfilled,
-        isFinaleOnly: episode.isFinaleOnly,
+        isBackfilled: true,
+        isFinaleOnly: false,
         placements,
         backfillIds: new Set<string>(),
         contestantIds: placeFinalistsFirst(buildRankColumn(carriedItems, contestantsById, rowCount), placements, getContestantName),

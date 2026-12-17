@@ -562,10 +562,17 @@ export const buildPastRankingColumn = (
   eligibleContestantIds: string[] = seasonContestantIds,
   getContestantName: (contestantId: string) => string = () => ""
 ): RankingColumnEntry[] => {
+  // Final placements decided at or before this episode (i.e. in the finale).
+  const placements = getPlacements(eliminations, episodeNumber);
+
   // Eliminated contestants are immutable at the bottom of the column: from
   // the episode they go home in for Winner, from the next one for Favorite
   // (getEliminatedThrough). Episode.tsx's live column uses the same threshold.
-  const eliminatedIds = getEliminationOrder(eliminations, getEliminatedThrough(ranking.type, episodeNumber), getContestantName).reverse();
+  // A column with final placements is a results column, not a ranking, so
+  // everyone who went home in the finale without a placement (e.g. Survivor's
+  // 4th and 5th) is greyed there too, whatever the type.
+  const eliminatedThrough = placements.size > 0 ? episodeNumber : getEliminatedThrough(ranking.type, episodeNumber);
+  const eliminatedIds = getEliminationOrder(eliminations, eliminatedThrough, getContestantName).reverse();
   const rankedIds = normalizeRankedIds(
     ranking.contestantIds,
     ranking.type,
@@ -604,7 +611,6 @@ export const buildPastRankingColumn = (
   // everyone else, ordered by placement, and render in colour. Taken from
   // the placements themselves rather than eliminatedIds, which for Favorite
   // doesn't include the finale's own results yet.
-  const placements = getPlacements(eliminations, episodeNumber);
   const placed = placeFinalistsFirst([...placements.keys()], placements, getContestantName)
     .map((id) => ({ contestantId: id, eliminated: false, placement: placements.get(id) }));
   const unplaced = (entries: RankingColumnEntry[]) =>
