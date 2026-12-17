@@ -71,6 +71,27 @@ describe("EpisodeComponent", () => {
     expect(container.querySelectorAll(".cell.eliminated-episode")).toHaveLength(1);
   });
 
+  it("borders an active column's contestant cells, not its heading", () => {
+    const { container } = render(
+      <EpisodeComponent {...baseProps} isActive activeContestants={["c1"]} eliminatedContestants={["c2"]} />
+    );
+    const cells = container.querySelectorAll(".cell");
+    expect([...cells].every((cell) => cell.classList.contains("column-border"))).toBe(true);
+    expect(cells[0]).toHaveClass("column-border-top");
+    expect(cells[1]).toHaveClass("column-border-bottom");
+    expect(container.querySelector(".episode-heading")).not.toHaveClass("column-border");
+  });
+
+  it("leaves the bottom edge to the parent's padding when paddedBelow", () => {
+    const { container } = render(<EpisodeComponent {...baseProps} isActive activeContestants={["c1", "c2"]} paddedBelow />);
+    expect(container.querySelector(".column-border-bottom")).toBeNull();
+  });
+
+  it("has no border while inactive", () => {
+    const { container } = render(<EpisodeComponent {...baseProps} isActive={false} activeContestants={[]} />);
+    expect(container.querySelector(".column-border")).toBeNull();
+  });
+
   it("shows the episode number heading", () => {
     render(<EpisodeComponent {...baseProps} isActive={false} activeContestants={[]} />);
     expect(screen.getByText("3")).toBeInTheDocument();

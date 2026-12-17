@@ -95,3 +95,28 @@ export const isPreSeasonOpen = (
   if (Number.isNaN(startMs) || now < startMs) return false;
   return now < getFirstAirMs(season);
 };
+
+// A user can edit their own submitted ranking until the next real episode
+// (the lowest-numbered later non-pre-season episode with an airDate) airs.
+// No later episode scheduled => locked. Admins bypass this.
+// Kept in sync by hand with src/utils/episodeRankability.ts on the frontend.
+export const getRankingEditDeadlineMs = (
+  episode: { episodeNumber: number },
+  season: { episodes: { episodeNumber: number; isPreSeason?: boolean; airDate: Date | string | null }[] }
+): number | null => {
+  const next = season.episodes
+    .filter((e) => !e.isPreSeason && !!e.airDate && e.episodeNumber > episode.episodeNumber)
+    .sort((a, b) => a.episodeNumber - b.episodeNumber)[0];
+  if (!next) return null;
+  const ms = new Date(next.airDate as Date | string).getTime();
+  return Number.isNaN(ms) ? null : ms;
+};
+
+export const isRankingEditOpen = (
+  episode: { episodeNumber: number },
+  season: { endDate?: Date | string | null; episodes: { episodeNumber: number; isPreSeason?: boolean; airDate: Date | string | null }[] },
+  now: number = Date.now()
+): boolean => {
+  const deadline = getRankingEditDeadlineMs(episode, season);
+  return deadline != null && now < deadline && !isSeasonEnded(season, now);
+};

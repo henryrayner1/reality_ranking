@@ -24,9 +24,12 @@ interface EpisodeComponentProps {
   rowCount?: number;
   // Extra class on the heading cell (e.g. the picked winner's card).
   headingClassName?: string;
+  // The parent adds blank padding cells below this column (a Traitors team
+  // card), which carry the bottom of the active column's border instead.
+  paddedBelow?: boolean;
 }
 
-const EpisodeComponent = ({ currEpisode, isActive, activeContestants, eliminatedContestants, onReorder, onActivate, contestants, season, show, rowCount, headingClassName }: EpisodeComponentProps) => {
+const EpisodeComponent = ({ currEpisode, isActive, activeContestants, eliminatedContestants, onReorder, onActivate, contestants, season, show, rowCount, headingClassName, paddedBelow }: EpisodeComponentProps) => {
   const sensors = useSensors(
     useSensor(PointerSensor),
     useSensor(KeyboardSensor, {
@@ -64,8 +67,17 @@ const EpisodeComponent = ({ currEpisode, isActive, activeContestants, eliminated
     canScroll: (element: Element) => element === document.scrollingElement,
   };
 
+  // An active column (being ranked or edited) has a border around its
+  // contestant cells, not its heading: every cell draws its left and right
+  // edges, the first the top and the last the bottom (see .column-border in
+  // RankingComponent.css).
+  const firstId = activeContestants[0] ?? eliminatedContestants[0];
+  const lastId = eliminatedContestants[eliminatedContestants.length - 1] ?? activeContestants[activeContestants.length - 1];
+  const extraClass = (contestantId: string) =>
+    ` column-border${contestantId === firstId ? " column-border-top" : ""}${!paddedBelow && contestantId === lastId ? " column-border-bottom" : ""}`;
+
   const activeCell = (contestantId: string) => (
-    <div key={contestantId} className="cell active-episode active-episode-column">
+    <div key={contestantId} className={`cell active-episode active-episode-column${extraClass(contestantId)}`}>
       <ContestantIcon name={getContestantName(contestantId)} photoUrl={getContestantPhotoUrl(contestantId)} id={contestantId} isActive={true} isEliminated={false} season={season} show={show} episodeNumber={currEpisode.episodeNumber}/>
     </div>
   );
@@ -95,7 +107,7 @@ const EpisodeComponent = ({ currEpisode, isActive, activeContestants, eliminated
   return isActive ? <>
             {draggable}
             {eliminatedContestants.map((contestantId) => (
-                <div key={`${contestantId}-elim`} className="cell eliminated-episode active-episode-column">
+                <div key={`${contestantId}-elim`} className={`cell eliminated-episode active-episode-column${extraClass(contestantId)}`}>
                   <ContestantIcon name={getContestantName(contestantId)} photoUrl={getContestantPhotoUrl(contestantId)} id={contestantId} isActive={false} isEliminated={true} season={season} show={show} episodeNumber={currEpisode.episodeNumber}/>
                 </div>)
               )}

@@ -1,7 +1,7 @@
 import { PrismaClient, type RankType } from "@prisma/client";
 import { Router } from "express";
 import { requireAdmin, requireUser } from "../utils/auth.js";
-import { isPreSeasonOpen, isRankableNow, isSeasonEnded } from "../utils/episodeRankability.js";
+import { isPreSeasonOpen, isRankableNow, isRankingEditOpen, isSeasonEnded } from "../utils/episodeRankability.js";
 import { checkWinningTeam, stackTeamOrders } from "../utils/traitorsWinner.js";
 
 // A stored ranking's order with its episode's eliminations applied, so old and
@@ -395,9 +395,29 @@ export default function rankingsRouter(prisma: PrismaClient) {
       data.push({ ...r, winningTeam: team.winningTeam });
     }
 
+    // A row for an episode the user already ranked with that type replaces
+    // their ranking: the Ranking page's "Edit Episode N ranking", allowed only
+    // until the next episode airs (isRankingEditOpen).
+    const existing = await prisma.ranking.findMany({
+      where: { userId: res.locals.userId, OR: data.map((r) => ({ episodeId: r.episodeId, type: r.type })) },
+      select: { episodeId: true, type: true },
+    });
+    const isExisting = (r: { episodeId: string; type: RankType }) =>
+      existing.some((e) => e.episodeId === r.episodeId && e.type === r.type);
+    const edits = data.filter(isExisting);
+    if (edits.some((r) => { const episode = episodeById.get(r.episodeId)!; return !isRankingEditOpen(episode, episode.season); })) {
+      return res.status(403).json({ error: "Editing closed once the next episode airs" });
+    }
+
     try {
-      const createdRankings = await prisma.ranking.createMany({ data, skipDuplicates: true });
-      res.json(createdRankings);
+      const [createdRankings] = await prisma.$transaction([
+        prisma.ranking.createMany({ data: data.filter((r) => !isExisting(r)), skipDuplicates: true }),
+        ...edits.map((r) => prisma.ranking.updateMany({
+          where: { userId: r.userId, episodeId: r.episodeId, type: r.type },
+          data: { contestantIds: r.contestantIds, winningTeam: r.winningTeam },
+        })),
+      ]);
+      res.json({ count: createdRankings.count + edits.length });
     } catch (error) {
       res.status(500).json({ error: "Failed to create rankings" });
     }
@@ -421,7 +441,8 @@ export default function rankingsRouter(prisma: PrismaClient) {
   // "edit" on a past column). Bypasses every ranking-window/lock check on
   // purpose; it's for fixing up existing rankings, e.g. adding the contestant
   // who went home that episode to an old Favorite ranking. Every id must be on
-  // that season's roster, with no repeats.
+  // that season's roster, with no repeats. (Users edit their own latest
+  // ranking by resubmitting it through createMany instead.)
   router.patch("/:id", requireAdmin(prisma), async (req, res) => {
     const { id } = req.params;
     const { winningTeam, teamOrders } = req.body ?? {};
@@ -449,7 +470,9 @@ export default function rankingsRouter(prisma: PrismaClient) {
           select: {
             isPreSeason: true,
             episodeNumber: true,
-            season: { select: { ...winnerTeamSeasonSelect, show: { select: { format: true } } } },
+            season: {
+              select: { ...winnerTeamSeasonSelect, show: { select: { format: true } } },
+            },
           },
         },
       },

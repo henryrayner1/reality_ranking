@@ -1,4 +1,4 @@
-import { FINALE_RESULTS_PENDING_MS, formatEpisodeHeading, getEpisodeLengthMinutes, getEpisodeRankingOpensAt, isRankableNow, getCurrentSeason, getFinaleEpisode, getFirstAirMs, isFinaleResultsPending, isPreSeasonOpen, isPreSeasonVisible } from "./episodeRankability";
+import { FINALE_RESULTS_PENDING_MS, formatEpisodeHeading, getEpisodeLengthMinutes, getEpisodeRankingOpensAt, isRankableNow, getCurrentSeason, getFinaleEpisode, getFirstAirMs, isFinaleResultsPending, isPreSeasonOpen, isPreSeasonVisible, getRankingEditDeadlineMs, isRankingEditOpen } from "./episodeRankability";
 import type { Episode, Season, Show } from "./Constants";
 
 const START = "2026-01-01T00:00:00.000Z";
@@ -136,5 +136,34 @@ describe("episode length", () => {
 
   it("never opens an episode without an air date", () => {
     expect(getEpisodeRankingOpensAt({ airDate: undefined })).toBe(Infinity);
+  });
+});
+
+describe("ranking edit window", () => {
+  const ep = (episodeNumber: number, airDate?: string, isPreSeason = false) =>
+    ({ id: `e${episodeNumber}`, episodeNumber, seasonId: "se1", airDate, isPreSeason }) as Episode;
+  const season = {
+    episodes: [ep(0, undefined, true), ep(1, "2026-01-01T01:00:00.000Z"), ep(3, "2026-01-15T01:00:00.000Z"), ep(2, "2026-01-08T01:00:00.000Z")],
+  };
+
+  it("closes when the next real episode airs", () => {
+    expect(getRankingEditDeadlineMs({ episodeNumber: 1 }, season)).toBe(Date.parse("2026-01-08T01:00:00.000Z"));
+    expect(isRankingEditOpen({ episodeNumber: 1 }, season, Date.parse("2026-01-08T00:59:00.000Z"))).toBe(true);
+    expect(isRankingEditOpen({ episodeNumber: 1 }, season, Date.parse("2026-01-08T01:00:00.000Z"))).toBe(false);
+  });
+
+  it("treats episode 1 as the pre-season ranking's next episode", () => {
+    expect(getRankingEditDeadlineMs({ episodeNumber: 0 }, season)).toBe(Date.parse("2026-01-01T01:00:00.000Z"));
+  });
+
+  it("is locked with no later episode scheduled", () => {
+    expect(getRankingEditDeadlineMs({ episodeNumber: 3 }, season)).toBeNull();
+    expect(isRankingEditOpen({ episodeNumber: 3 }, season, 0)).toBe(false);
+    expect(getRankingEditDeadlineMs({ episodeNumber: 2 }, { episodes: [...season.episodes, ep(4)] })).toBe(Date.parse("2026-01-15T01:00:00.000Z"));
+  });
+
+  it("is closed once the season has ended", () => {
+    const ended = { ...season, endDate: "2026-01-05T00:00:00.000Z" };
+    expect(isRankingEditOpen({ episodeNumber: 1 }, ended, Date.parse("2026-01-06T00:00:00.000Z"))).toBe(false);
   });
 });
