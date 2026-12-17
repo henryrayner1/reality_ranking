@@ -1,7 +1,6 @@
 import ContestantChip from "../ContestantChip/ContestantChip";
 import { ShowFormats, type Contestant, type Episode, type Prediction, type Season, type Show, type Team } from "../../../utils/Constants";
-import { formatTeam, getEpisodeEliminations, getOriginalTraitorIds, getWinningTeam } from "../../../utils/predictions";
-import { getPredictionName } from "../../../utils/util";
+import { formatTeam, getEpisodeEliminations, getOriginalTraitorIds, getWinningTeam, isPlacementMatch } from "../../../utils/predictions";
 import "./PredictionHistory.css";
 
 interface PredictionHistoryProps {
@@ -15,16 +14,17 @@ interface PredictionHistoryProps {
   predictionsError?: boolean;
 }
 
-const Person = ({ contestant, season, show, mark, placement, note }: {
+const Person = ({ contestant, season, show, mark, placement, tiedCount, note }: {
   contestant: Contestant;
   season: Season;
   show?: Show;
   mark?: "correct" | "wrong";
   placement?: number | null;
+  tiedCount?: number;
   note?: string;
 }) => (
   <div className={`prediction-chip history-person${mark ? ` history-person-${mark}` : ""}`}>
-    <ContestantChip contestant={contestant} season={season} show={show} placement={placement} note={note} />
+    <ContestantChip contestant={contestant} season={season} show={show} placement={placement} tiedCount={tiedCount} note={note} />
     {mark && <span className="history-mark" aria-label={mark === "correct" ? "Correct" : "Wrong"}>{mark === "correct" ? "✓" : "✗"}</span>}
   </div>
 );
@@ -89,6 +89,9 @@ const PredictionHistory = ({ episodes, predictionsByEpisode, season, show, logge
         const actual = getEpisodeEliminations(ep);
         const actualIds = new Set(actual.map((a) => a.contestantId));
         const placementOf = new Map(actual.filter((a) => a.placement).map((a) => [a.contestantId, a.placement as number]));
+        // Finalists sharing a placement (e.g. co-runners-up) cover every place
+        // the tie spans, for both the label and the ✓/✗.
+        const tiedCountOf = (placement: number) => [...placementOf.values()].filter((p) => p === placement).length;
         const prediction = predictionsByEpisode.get(ep.id);
         const resolved = actual.length > 0;
         const noElimination = !resolved && ep.eliminationCount === 0 && !ep.isFinale;
@@ -101,7 +104,10 @@ const PredictionHistory = ({ episodes, predictionsByEpisode, season, show, logge
         const typeOf = new Map(actual.map((a) => [a.contestantId, a.eliminationType]));
         const markFor = (id: string, predictedPlace: number) => {
           if (!resolved) return undefined;
-          if (ep.isFinale && placementOf.size > 0) return placementOf.get(id) === predictedPlace ? "correct" : "wrong";
+          if (ep.isFinale && placementOf.size > 0) {
+            const actualPlace = placementOf.get(id);
+            return actualPlace != null && isPlacementMatch(predictedPlace, actualPlace, tiedCountOf(actualPlace)) ? "correct" : "wrong";
+          }
           if (typedPicks) return typeOf.get(id) === (murderPicks.has(id) ? "MURDERED" : "BANISHED") ? "correct" : "wrong";
           return actualIds.has(id) ? "correct" : "wrong";
         };
@@ -145,18 +151,12 @@ const PredictionHistory = ({ episodes, predictionsByEpisode, season, show, logge
                 {resolved
                   ? actualSorted.map((a) => {
                       const c = byId.get(a.contestantId);
-                      return c ? <Person key={a.contestantId} contestant={c} season={season} show={show} placement={a.placement} note={actualNote(a.eliminationType)} /> : null;
+                      return c ? <Person key={a.contestantId} contestant={c} season={season} show={show} placement={a.placement} tiedCount={a.placement ? tiedCountOf(a.placement) : undefined} note={actualNote(a.eliminationType)} /> : null;
                     })
                   : <span className="history-empty">{noElimination ? "No elimination" : "Results pending"}</span>}
               </div>
               {teamFinale && winningTeam && (
                 <span className="history-winner">Winners: the {formatTeam(winningTeam)}</span>
-              )}
-              {ep.isFinale && !teamFinale && resolved && placementOf.size > 0 && (
-                <span className="history-winner">Winner: {(() => {
-                  const w = byId.get([...placementOf].find(([, p]) => p === 1)?.[0] ?? "");
-                  return w ? getPredictionName(w, show) : "—";
-                })()}</span>
               )}
             </div>
           </li>

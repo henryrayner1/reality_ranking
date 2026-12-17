@@ -284,6 +284,12 @@ export const getPredictedPlacementFor = (
 // The Traitors: "Faithfuls" / "Traitors".
 export const formatTeam = (team: Team) => (team === "TRAITOR" ? "Traitors" : "Faithfuls");
 
+// Whether a predicted finale place is right for a finalist who actually
+// placed actualPlacement, shared by tiedCount finalists. A tie covers every
+// place it spans: co-runners-up (two at 2) make a predicted 2nd or 3rd right.
+export const isPlacementMatch = (predictedPlace: number, actualPlacement: number, tiedCount = 1) =>
+  predictedPlace >= actualPlacement && predictedPlace <= actualPlacement + Math.max(tiedCount, 1) - 1;
+
 // The Traitors: the team that won the finale, from its placement-1 (WINNER)
 // rows and each winner's team as of the finale. Null until results are in,
 // or if the winners' teams are unknown or mixed (shouldn't happen).

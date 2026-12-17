@@ -15,6 +15,7 @@ import {
   getUpcomingPredictionOpening,
   getRemainingContestantIds,
   isPredictionOpen,
+  isPlacementMatch,
 } from "./predictions";
 import type { Contestant, Episode, Season } from "./Constants";
 
@@ -369,5 +370,19 @@ describe("predictions open once the previous episode ends", () => {
     expect(upcoming?.opensAt).toBe(new Date(air1).getTime() + 60 * 60 * 1000);
     // Once it's open there's nothing to wait for.
     expect(getUpcomingPredictionOpening(season, "EPISODE", NOW + 30 * 60 * 1000)).toBeNull();
+  });
+});
+
+describe("isPlacementMatch", () => {
+  it("needs the exact place without a tie", () => {
+    expect(isPlacementMatch(2, 2)).toBe(true);
+    expect(isPlacementMatch(3, 2)).toBe(false);
+  });
+
+  it("accepts every place a tie spans", () => {
+    expect(isPlacementMatch(2, 2, 2)).toBe(true);
+    expect(isPlacementMatch(3, 2, 2)).toBe(true);
+    expect(isPlacementMatch(4, 2, 2)).toBe(false);
+    expect(isPlacementMatch(1, 2, 2)).toBe(false);
   });
 });

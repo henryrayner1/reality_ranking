@@ -89,18 +89,26 @@ export default function episodesRouter(prisma: PrismaClient) {
   });
 
   // Marks (or unmarks) an episode as its season's finale. A season has at
-  // most one finale, so marking one clears the flag from the others.
+  // most one finale, so marking one clears the flag from the others. The
+  // season ends when its finale airs: marking sets Season.endDate to the
+  // finale's airDate, and unmarking the finale clears it again (so an admin
+  // fixing a wrong mark doesn't leave the season closed).
   router.patch("/:id/finale", requireAdmin(prisma), async (req, res) => {
     const { id } = req.params;
     if (typeof req.body.isFinale !== "boolean") {
       return res.status(400).json({ error: "isFinale must be true or false" });
     }
-    const episode = await prisma.episode.findUnique({ where: { id }, select: { seasonId: true, isPreSeason: true } });
+    const episode = await prisma.episode.findUnique({ where: { id }, select: { seasonId: true, isPreSeason: true, isFinale: true, airDate: true } });
     if (!episode) return res.status(404).json({ error: "Episode not found" });
     if (episode.isPreSeason) return res.status(400).json({ error: "The pre-season can't be the finale" });
     const updated = await prisma.$transaction(async (tx) => {
       if (req.body.isFinale) {
         await tx.episode.updateMany({ where: { seasonId: episode.seasonId, isFinale: true, NOT: { id } }, data: { isFinale: false } });
+        if (episode.airDate) {
+          await tx.season.update({ where: { id: episode.seasonId }, data: { endDate: episode.airDate } });
+        }
+      } else if (episode.isFinale) {
+        await tx.season.update({ where: { id: episode.seasonId }, data: { endDate: null } });
       }
       return tx.episode.update({ where: { id }, data: { isFinale: req.body.isFinale } });
     });
@@ -159,6 +167,8 @@ export default function episodesRouter(prisma: PrismaClient) {
         episodeNumber: true,
         isPreSeason: true,
         dayKey: true,
+        isFinale: true,
+        seasonId: true,
         season: { select: { endDate: true, episodes: { select: { id: true, episodeNumber: true, airDate: true, isPreSeason: true } } } },
       },
     });
@@ -177,7 +187,9 @@ export default function episodesRouter(prisma: PrismaClient) {
       if (episode.dayKey) return res.status(400).json({ error: "A daily show's days can't have their air time changed" });
       const airMs = typeof airDate === "string" ? new Date(airDate).getTime() : NaN;
       if (Number.isNaN(airMs)) return res.status(400).json({ error: "airDate must be a date and time" });
-      if (episode.season.endDate && airMs > episode.season.endDate.getTime()) {
+      // The finale's air time is the season's end date (see /:id/finale), so
+      // moving the finale moves the end date with it instead of being refused.
+      if (!episode.isFinale && episode.season.endDate && airMs > episode.season.endDate.getTime()) {
         return res.status(400).json({ error: "Episode air date is after the season's end date" });
       }
       // Episodes are numbered in airing order, so an edit can't move one past
@@ -193,7 +205,13 @@ export default function episodesRouter(prisma: PrismaClient) {
       }
       data.airDate = new Date(airMs);
     }
-    res.json(await prisma.episode.update({ where: { id }, data }));
+    const updated = await prisma.$transaction(async (tx) => {
+      if (episode.isFinale && data.airDate) {
+        await tx.season.update({ where: { id: episode.seasonId }, data: { endDate: data.airDate } });
+      }
+      return tx.episode.update({ where: { id }, data });
+    });
+    res.json(updated);
   });
 
   router.delete("/delete/:id", requireAdmin(prisma), async (req, res) => {

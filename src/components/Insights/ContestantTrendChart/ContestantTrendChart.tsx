@@ -25,7 +25,7 @@ interface ContestantTrendChartProps {
   winnerInsights: InsightsResponse;
   contestantCount: number;
   eliminations: EliminationEntry[];
-  eliminationInfo?: { episodeNumber: number; eliminationType: string; placement?: number | null } | null;
+  eliminationInfo?: { episodeNumber: number; eliminationType: string; placement?: number | null; tiedCount?: number } | null;
   // episodeNumber -> "predicted to go home" rank (see getPredictionRanksFor,
   // which leaves out the finale). Omitted or empty hides the predictions line.
   predictionRanks?: Map<number, number>;
@@ -332,7 +332,7 @@ const ContestantTrendChart = (props: ContestantTrendChartProps) => {
               stroke={props.eliminationInfo.placement != null ? "#7F77DD" : "red"}
               strokeDasharray="4 4"
               label={{
-                value: props.eliminationInfo.placement != null ? formatPlacement(props.eliminationInfo.placement) : "Eliminated",
+                value: props.eliminationInfo.placement != null ? formatPlacement(props.eliminationInfo.placement, props.eliminationInfo.tiedCount) : "Eliminated",
                 position: "top",
                 fill: props.eliminationInfo.placement != null ? "#7F77DD" : "red",
                 fontSize: 11,
