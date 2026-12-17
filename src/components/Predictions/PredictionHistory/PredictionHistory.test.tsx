@@ -39,11 +39,27 @@ describe("PredictionHistory", () => {
     expect(within(rowFor("Episode 3")).getByText("No elimination")).toBeInTheDocument();
   });
 
-  it("scores a finale prediction by placement and names the winner", () => {
+  it("scores a finale prediction by placement", () => {
     render(<PredictionHistory episodes={episodes} predictionsByEpisode={predictions} season={season} loggedIn />);
     const row = rowFor("Episode 4");
     expect(within(row).getAllByLabelText("Correct")).toHaveLength(2);
-    expect(within(row).getByText("Winner: Bob")).toBeInTheDocument();
+    // The winner's chip already says "Winner", so there's no separate caption.
+    expect(within(row).queryByText(/^Winner:/)).not.toBeInTheDocument();
+  });
+
+  it("labels co-runners-up 2nd/3rd and accepts either place for them", () => {
+    const tied = [
+      { id: "e9", episodeNumber: 9, seasonId: "se1", isFinale: true, eliminations: [elim("a", 1), elim("b", 2), elim("c", 2)] },
+    ] as unknown as Episode[];
+    const picks = new Map<string, Prediction>([
+      ["e9", { id: "p9", episodeId: "e9", contestantIds: ["a", "c", "b"], updatedAt: "" }],
+    ]);
+    render(<PredictionHistory episodes={tied} predictionsByEpisode={picks} season={season} loggedIn />);
+    const row = rowFor("Episode 9");
+    expect(within(row).getAllByLabelText("Correct")).toHaveLength(3);
+    // The real results say 2nd/3rd; the predicted order keeps plain places.
+    expect(within(row).getAllByText("2nd/3rd")).toHaveLength(2);
+    expect(within(row).getByText("3rd")).toBeInTheDocument();
   });
 
   it("hides the user's picks when logged out", () => {

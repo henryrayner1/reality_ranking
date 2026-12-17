@@ -492,12 +492,35 @@ export const getPlacements = (eliminations: Elimination[], episodeNumber: number
   return placements;
 };
 
-// "Winner", "2nd", "3rd", "4th", ... ("11th"-"13th" included).
-export const formatPlacement = (placement: number) => {
+const ordinal = (n: number) => {
+  const lastTwo = n % 100;
+  const suffix = lastTwo >= 11 && lastTwo <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th";
+  return `${n}${suffix}`;
+};
+
+// "Winner", "2nd", "3rd", "4th", ... ("11th"-"13th" included). A tie
+// (tiedCount finalists sharing the placement, e.g. Survivor's co-runners-up)
+// spans the places it covers: "2nd/3rd" for two, "3rd–5th" for more. A tie
+// for 1st is still "Winner": a Traitors team wins together.
+export const formatPlacement = (placement: number, tiedCount = 1) => {
   if (placement === 1) return "Winner";
-  const lastTwo = placement % 100;
-  const suffix = lastTwo >= 11 && lastTwo <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[placement % 10] ?? "th";
-  return `${placement}${suffix}`;
+  if (tiedCount === 2) return `${ordinal(placement)}/${ordinal(placement + 1)}`;
+  if (tiedCount > 2) return `${ordinal(placement)}–${ordinal(placement + tiedCount - 1)}`;
+  return ordinal(placement);
+};
+
+// How many of a season's finalists share this final placement (at least 1).
+// Reads the show tree's raw elimination rows; a season without episodes
+// (e.g. from the sparse GET /api/shows/:showId) just counts as untied.
+export const getPlacementTieCount = (season: Season | null | undefined, placement: number | null | undefined) => {
+  if (placement == null) return 1;
+  let count = 0;
+  for (const episode of season?.episodes ?? []) {
+    for (const elimination of (episode.eliminations ?? []) as unknown as { placement?: number | null }[]) {
+      if (elimination.placement === placement) count++;
+    }
+  }
+  return Math.max(count, 1);
 };
 
 // Medal colours for 1st-3rd; every lower placement shares the purple accent.

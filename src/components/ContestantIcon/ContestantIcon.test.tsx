@@ -85,6 +85,16 @@ describe("ContestantIcon", () => {
     expect(screen.getByText("Pending")).toHaveClass("placement-label");
   });
 
+  it("labels a placement shared with another finalist as tied", () => {
+    const tiedSeason = {
+      ...season,
+      episodes: [{ id: "e1", episodeNumber: 13, seasonId: "s1", eliminations: [{ placement: 1 }, { placement: 2 }, { placement: 2 }] }],
+    } as unknown as Season;
+    const { container } = renderIcon({ placement: 2, season: tiedSeason });
+    expect(container.querySelector(".contestant-icon")).toHaveClass("placement-silver");
+    expect(screen.getByText("2nd/3rd")).toHaveClass("placement-label");
+  });
+
   it("has no placement label for an ordinary contestant", () => {
     const { container } = renderIcon();
     expect(container.querySelector(".placement-label")).not.toBeInTheDocument();

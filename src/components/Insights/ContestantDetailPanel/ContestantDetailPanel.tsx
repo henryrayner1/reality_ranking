@@ -37,12 +37,14 @@ const ContestantDetailPanel = (props: ContestantDetailPanelProps) => {
     return <p className="insights-placeholder">No contestants have been added to this season yet.</p>;
   }
 
-  const eliminationByContestant = new Map<string, { episodeNumber: number; eliminationType: string; placement?: number | null }>();
+  const eliminationByContestant = new Map<string, { episodeNumber: number; eliminationType: string; placement?: number | null; tiedCount?: number }>();
   props.eliminations.forEach((e: any) => {
     eliminationByContestant.set(e.contestantId, {
       episodeNumber: e.episode?.episodeNumber ?? 0,
       eliminationType: e.eliminationType,
       placement: e.placement,
+      // Finalists sharing this placement, e.g. co-runners-up ("2nd/3rd").
+      tiedCount: e.placement != null ? props.eliminations.filter((o: any) => o.placement === e.placement).length : undefined,
     });
   });
   // A finalist with a final placement wasn't eliminated, so isn't greyed out.
@@ -55,13 +57,13 @@ const ContestantDetailPanel = (props: ContestantDetailPanelProps) => {
 
   const eliminationBadgeText = (
     contestant: (typeof sortedContestants)[number],
-    info: { episodeNumber: number; eliminationType: string; placement?: number | null }
+    info: { episodeNumber: number; eliminationType: string; placement?: number | null; tiedCount?: number }
   ) => {
     if (info.placement != null) {
       const team = info.placement === 1 ? getTeamAsOf(contestant, info.episodeNumber, currSeason) : null;
       const result = info.placement === 1
         ? (team ? `Won as a ${team === "TRAITOR" ? "Traitor" : "Faithful"}` : "Winner")
-        : `${formatPlacement(info.placement)} place`;
+        : `${formatPlacement(info.placement, info.tiedCount)} place`;
       return `${result} · Episode ${info.episodeNumber}`;
     }
     return `${LEFT_BY[info.eliminationType] ?? "Eliminated"} Episode ${info.episodeNumber}`;

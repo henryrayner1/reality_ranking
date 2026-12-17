@@ -1,6 +1,6 @@
-import { buildOwnInsights, buildPastRankingColumn, checkUserLoggedIn, createUser, getUserRankings, SESSION_EXPIRED_EVENT, formatPlacement, getEliminatedInEpisode, getEliminations, getFirstName, getIconLabel, getPredictionName, getRankedPositions, getTeamAsOf, getWinnerTeamGroups, normalizeRankedIds, splitByWinnerTeam, uploadContestantPhoto } from "./util";
+import { buildOwnInsights, buildPastRankingColumn, checkUserLoggedIn, createUser, getUserRankings, SESSION_EXPIRED_EVENT, formatPlacement, getEliminatedInEpisode, getEliminations, getFirstName, getIconLabel, getPlacementTieCount, getPredictionName, getRankedPositions, getTeamAsOf, getWinnerTeamGroups, normalizeRankedIds, splitByWinnerTeam, uploadContestantPhoto } from "./util";
 import { backendUrl } from "./apiBase";
-import type { Elimination, Ranking } from "./Constants";
+import type { Elimination, Ranking, Season } from "./Constants";
 
 const mockFetch = (body: unknown, status = 200) =>
   vi.spyOn(globalThis, "fetch").mockResolvedValue(
@@ -136,7 +136,28 @@ describe("finale placements", () => {
   });
 
   it("formats placements", () => {
-    expect([1, 2, 3, 4, 11, 12, 13, 21, 22].map(formatPlacement)).toEqual(["Winner", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd"]);
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22].map((p) => formatPlacement(p))).toEqual(["Winner", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd"]);
+  });
+
+  it("formats a tied placement as the places it spans, except a shared win", () => {
+    expect(formatPlacement(2, 2)).toBe("2nd/3rd");
+    expect(formatPlacement(3, 3)).toBe("3rd–5th");
+    expect(formatPlacement(1, 4)).toBe("Winner");
+  });
+
+  it("counts finalists sharing a placement across the season's episodes", () => {
+    const row = (placement: number | null) => ({ placement });
+    const season = {
+      id: "se1", showId: "s1", seasonNumber: 1, contestants: [],
+      episodes: [
+        { id: "e12", episodeNumber: 12, seasonId: "se1", eliminations: [row(null)] },
+        { id: "e13", episodeNumber: 13, seasonId: "se1", eliminations: [row(null), row(1), row(2), row(2)] },
+      ],
+    } as unknown as Season;
+    expect(getPlacementTieCount(season, 2)).toBe(2);
+    expect(getPlacementTieCount(season, 1)).toBe(1);
+    expect(getPlacementTieCount(season, 3)).toBe(1);
+    expect(getPlacementTieCount({ ...season, episodes: undefined }, 2)).toBe(1);
   });
 });
 

@@ -185,6 +185,7 @@ const PredictionInsights = ({ currSeason, currShow, insights, loadingFlag }: Pre
                               season={currSeason}
                               show={show}
                               placement={a.placement}
+                              tiedCount={a.placement ? actual.filter((o) => o.placement === a.placement).length : undefined}
                               note={isTraitors ? (a.eliminationType === "MURDERED" ? "Murdered" : a.eliminationType === "BANISHED" ? "Banished" : undefined) : undefined}
                             />
                           </div>

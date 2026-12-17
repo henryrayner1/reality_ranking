@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useRef } from 'react';
 import {useSortable} from '@dnd-kit/sortable';
 import {CSS} from '@dnd-kit/utilities';
 import { ShowFormats, Teams, type Season, type Show } from '../../utils/Constants';
-import { formatPlacement, getContestantPhotoUrl, getIconLabel, getTeamAsOf, placementTier } from '../../utils/util';
+import { formatPlacement, getContestantPhotoUrl, getIconLabel, getPlacementTieCount, getTeamAsOf, placementTier } from '../../utils/util';
 
 
 interface IconProps {
@@ -145,7 +145,7 @@ const ContestantIconView = (props: ViewProps) => {
         </span>
       )}
       {props.placement
-        ? <p className="placement-label">{formatPlacement(props.placement)}</p>
+        ? <p className="placement-label">{formatPlacement(props.placement, getPlacementTieCount(props.season, props.placement))}</p>
         : props.placementPending ? <p className="placement-label">Pending</p> : null}
       <p
         ref={labelRef}
