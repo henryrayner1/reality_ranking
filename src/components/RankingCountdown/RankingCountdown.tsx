@@ -13,6 +13,9 @@ interface RankingCountdownProps {
   endDate?: string | null;
   // The finale has aired but its results haven't been logged yet.
   resultsPending?: boolean;
+  // Shown at the end of the bar while there's something to count down to,
+  // e.g. the Ranking page's "Edit Episode N ranking" button.
+  action?: React.ReactNode;
 }
 
 const useNowTick = (intervalMs: number) => {
@@ -50,7 +53,7 @@ const PreSeasonNote = ({ startDate, premiereDate, episodes, now }: { startDate?:
   return null;
 };
 
-const DailyCountdown = ({ premiereDate, endAt, now, preSeasonNote }: { premiereDate?: string | null; endAt: number | null; now: number; preSeasonNote: React.ReactNode }) => {
+const DailyCountdown = ({ premiereDate, endAt, now, preSeasonNote, action }: { premiereDate?: string | null; endAt: number | null; now: number; preSeasonNote: React.ReactNode; action?: React.ReactNode }) => {
   const premiereAt = premiereDate ? new Date(premiereDate).getTime() : null;
 
   if (!premiereAt) {
@@ -65,11 +68,12 @@ const DailyCountdown = ({ premiereDate, endAt, now, preSeasonNote }: { premiereD
       {/* No "next day" once the next day would fall after the season's end. */}
       {(endAt === null || nextResetAt < endAt) && <span>Next ranking opens in {formatDuration(nextResetAt - now)}</span>}
       <ClosesIn endAt={endAt} now={now} />
+      {action}
     </div>
   );
 };
 
-const RankingCountdown = ({ episodes, rankingMode, episodeLengthMinutes, premiereDate, startDate, endDate, resultsPending }: RankingCountdownProps) => {
+const RankingCountdown = ({ episodes, rankingMode, episodeLengthMinutes, premiereDate, startDate, endDate, resultsPending, action }: RankingCountdownProps) => {
   const now = useNowTick(15_000);
   const endAt = endDate ? new Date(endDate).getTime() : null;
   const preSeasonNote = <PreSeasonNote startDate={startDate} premiereDate={premiereDate} episodes={episodes ?? []} now={now} />;
@@ -98,7 +102,7 @@ const RankingCountdown = ({ episodes, rankingMode, episodeLengthMinutes, premier
   }
 
   if (rankingMode === "DAILY") {
-    return <DailyCountdown premiereDate={premiereDate} endAt={endAt} now={now} preSeasonNote={preSeasonNote} />;
+    return <DailyCountdown premiereDate={premiereDate} endAt={endAt} now={now} preSeasonNote={preSeasonNote} action={action} />;
   }
 
   if (!upcoming) {
@@ -123,6 +127,7 @@ const RankingCountdown = ({ episodes, rankingMode, episodeLengthMinutes, premier
         ? <span>Ranking opens in {formatDuration(upcoming.opensAt - now)}</span>
         : <span>Episode {upcoming.episode.episodeNumber} airs in {formatDuration(upcoming.airAt - now)}</span>}
       <ClosesIn endAt={endAt} now={now} />
+      {action}
     </div>
   );
 };

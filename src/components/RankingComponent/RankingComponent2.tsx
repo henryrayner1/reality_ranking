@@ -12,7 +12,7 @@ import { Tooltip } from "react-tooltip";
 import "react-tooltip/dist/react-tooltip.css";
 import ShowSelect from "../ShowSelect/ShowSelect";
 import { useNavigate, useParams } from "react-router-dom";
-import { isRankableNow, getTodayDayKey, isSeasonEnded, isPreSeasonVisible, isPreSeasonOpen, formatEpisodeHeading, getFinaleEpisode, isFinaleResultsPending, getCurrentSeason } from "../../utils/episodeRankability";
+import { isRankableNow, getTodayDayKey, isSeasonEnded, isPreSeasonVisible, isPreSeasonOpen, formatEpisodeHeading, getFinaleEpisode, isFinaleResultsPending, getCurrentSeason, getRankingEditDeadlineMs, isRankingEditOpen } from "../../utils/episodeRankability";
 import RankingCountdown from "../RankingCountdown/RankingCountdown";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEliminations, useShows, useShowTree, useUserRankings, userRankingsQueryKey } from "../../hooks/queries";
@@ -36,6 +36,10 @@ const TEAMS: Team[] = ["FAITHFUL", "TRAITOR"];
 // The Traitors' Winner tab: one card per team, Traitors first.
 const TEAM_CARDS: Team[] = ["TRAITOR", "FAITHFUL"];
 
+// A draft of the user's own edit for one ranking type: the submitted
+// ranking, what its column showed (seed / seedTeam) and the edited values.
+type OwnEditDraft = { ranking: Ranking; seed: string[]; order: string[]; seedTeam: Team | null; winningTeam: Team | null };
+
 const RankingComponent2 = () => {
   // Kept separate per RankType (rather than one shared Set/order map) so
   // switching the Favorite/Winner tab no longer discards which episodes are
@@ -54,7 +58,13 @@ const RankingComponent2 = () => {
   const [selectedContestantId, setSelectedContestantId] = useState<string | null>(null);
   // Admin-only: the submitted ranking currently being re-ordered in place
   // (its column renders as a draggable EpisodeComponent), with its draft order.
+  // (Anyone's own latest ranking is edited differently: see startOwnEdit.)
   const [editingRanking, setEditingRanking] = useState<{ id: string; episodeNumber: number; order: string[]; winningTeam: Team | null } | null>(null);
+  // The user's own edit of their latest Favorite/Winner rankings (open until
+  // the next episode airs): one draft per submitted type, kept across tab
+  // switches and saved together from the countdown bar (only changed types
+  // are sent). See startOwnEdit.
+  const [ownEdit, setOwnEdit] = useState<{ episode: Episode; byType: Partial<Record<RankType, OwnEditDraft>> } | null>(null);
   // The Traitors: the team picked to win in each active Winner column, by
   // episode id. Only set for columns split into two teams.
   const [winningTeamByEpisode, setWinningTeamByEpisode] = useState<Record<string, Team>>({});
@@ -169,6 +179,19 @@ const RankingComponent2 = () => {
     },
   });
 
+  // Saves the user's own edit: resubmits only the changed types, which the
+  // server treats as replacing the existing rankings (createMany).
+  const saveOwnEditMutation = useMutation({
+    mutationFn: submitRankings,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: userRankingsQueryKey(user?.id) }),
+        queryClient.invalidateQueries({ queryKey: ["rankingsInsights"] }),
+      ]);
+      setOwnEdit(null);
+    },
+  });
+
   useEffect(() => {
     if (!allUserRankings || !currSeason?.id) { setPastRankings([]); return; }
     setPastRankings(allUserRankings.filter((r: Ranking) => r.episode?.seasonId === currSeason.id));
@@ -193,6 +216,7 @@ const RankingComponent2 = () => {
     setWinningTeamByEpisode({});
     setActiveCardsByEpisode({});
     setEditingRanking(null);
+    setOwnEdit(null);
   }, [currShow?.id]);
 
   useEffect(() => {
@@ -246,6 +270,35 @@ const RankingComponent2 = () => {
   // above the table, so it opens above them.
   // (Above the early return below, like every hook here.)
   const tabsStacked = useMediaQuery("(min-width: 801px)");
+
+  // A user's latest submitted Favorite and Winner rankings stay editable until
+  // the next episode airs (isRankingEditOpen, same rule as the server's
+  // replace-on-resubmit in POST /api/rankings/createMany). That makes them all
+  // the same episode (the latest aired one), so one Edit re-opens every type
+  // at once (startOwnEdit). editClock only forces a re-render at the
+  // deadline, so the countdown bar's Edit button disappears when the episode
+  // airs.
+  const [editClock, setEditClock] = useState(() => Date.now());
+  const latestOwnRankingOf = (rankings: Ranking[]) => rankings.reduce<{ ranking: Ranking; episode: Episode } | null>((latest, ranking) => {
+    const episode = currSeason?.episodes?.find((e) => e.id === ranking.episodeId);
+    return episode && (!latest || episode.episodeNumber > latest.episode.episodeNumber) ? { ranking, episode } : latest;
+  }, null);
+  const latestOwnRankings = [latestOwnRankingOf(favoriteRankings), latestOwnRankingOf(winnerRankings)]
+    .filter((entry): entry is { ranking: Ranking; episode: Episode } => entry != null);
+  const ownEditDeadline = latestOwnRankings.reduce<number | null>((soonest, { episode }) => {
+    const deadline = getRankingEditDeadlineMs(episode, currSeason);
+    return deadline != null && (soonest == null || deadline < soonest) ? deadline : soonest;
+  }, null);
+  useEffect(() => {
+    if (ownEditDeadline == null) return;
+    const wait = ownEditDeadline - Date.now();
+    if (wait <= 0) return;
+    // setTimeout overflows past ~24.8 days; re-check then instead.
+    const timer = setTimeout(() => setEditClock(Date.now()), Math.min(wait + 50, 2 ** 31 - 1));
+    return () => clearTimeout(timer);
+  }, [ownEditDeadline, editClock]);
+  const ownEditables = latestOwnRankings.filter(({ episode }) => isRankingEditOpen(episode, currSeason, Date.now()));
+  const ownEditEpisode = ownEditables[0]?.episode ?? null;
 
   if (loadingFlag) {
     return (
@@ -434,13 +487,59 @@ const RankingComponent2 = () => {
     return contestant && currSeason ? getWinnerGroupTeam(contestant, episodeNumber, currSeason) : "FAITHFUL";
   };
   const onTeam = (team: Team | undefined, episodeNumber: number) => (id: string) => !team || teamOfId(id, episodeNumber) === team;
-  const blankCells = (count: number, key: string) =>
-    Array.from({ length: Math.max(0, count) }, (_, index) => <div key={`${key}-${index}`} className="cell" />);
+  // `bordered`: padding below an active column, continuing its border (the
+  // last one draws the bottom edge; see EpisodeComponent's paddedBelow).
+  const blankCells = (count: number, key: string, bordered = false) =>
+    Array.from({ length: Math.max(0, count) }, (_, index) => (
+      <div
+        key={`${key}-${index}`}
+        className={`cell${bordered ? ` column-border${index === count - 1 ? " column-border-bottom" : ""}` : ""}`}
+      />
+    ));
   // A card's new order, put back into the column's whole order.
   const mergeTeamOrder = (full: string[], team: Team, teamOrder: string[], episodeNumber: number) =>
     [...teamOrder, ...full.filter((id) => teamOfId(id, episodeNumber) !== team)];
   const winnerHeadingClass = (team: Team | undefined, picked: Team | null | undefined) =>
     team && picked === team ? "episode-heading-winner" : undefined;
+
+  // What an edit starts from: the column's ranked (not greyed, not placed)
+  // contestants in the order it shows.
+  const getEditSeed = (columnEntries: ReturnType<typeof buildPastRankingColumn>) => columnEntries
+    .filter((entry) => entry.contestantId && !entry.eliminated && entry.placement == null)
+    .map((entry) => entry.contestantId as string);
+  const startEditing = (ranking: Ranking, episode: Episode) => {
+    const seasonContestantIds = currSeason?.contestants?.map((contestant) => contestant.id) ?? [];
+    const eligibleContestantIds = (currSeason?.contestants ?? [])
+      .filter((contestant) => wasContestantOnRosterFor(contestant, episode))
+      .map((contestant) => contestant.id);
+    const columnEntries = buildPastRankingColumn(ranking, episode.episodeNumber, currentSeasonEliminations, seasonContestantIds, eligibleContestantIds, getContestantName);
+    updateRankingMutation.reset();
+    setEditingRanking({ id: ranking.id, episodeNumber: episode.episodeNumber, order: getEditSeed(columnEntries), winningTeam: ranking.winningTeam ?? null });
+  };
+
+  // Opens edit mode on the user's latest Favorite and Winner rankings (still
+  // editable until the next episode airs): one draft per submitted type,
+  // seeded with what its column shows. The columns stay past columns (no
+  // "⊗ Episode N" chip, nothing for Submit Rankings), drawn draggable with a
+  // border by pastRankingsElements, and the countdown bar becomes a Save bar.
+  const startOwnEdit = () => {
+    const episode = ownEditables[0]?.episode;
+    if (!episode) return;
+    const byType: Partial<Record<RankType, OwnEditDraft>> = {};
+    for (const { ranking } of ownEditables) {
+      const seasonContestantIds = currSeason?.contestants?.map((contestant) => contestant.id) ?? [];
+      const eligibleContestantIds = (currSeason?.contestants ?? [])
+        .filter((contestant) => wasContestantOnRosterFor(contestant, episode))
+        .map((contestant) => contestant.id);
+      const seed = getEditSeed(buildPastRankingColumn(ranking, episode.episodeNumber, currentSeasonEliminations, seasonContestantIds, eligibleContestantIds, getContestantName));
+      const team = ranking.winningTeam ?? null;
+      byType[ranking.type as RankType] = { ranking, seed, order: seed, seedTeam: team, winningTeam: team };
+    }
+    saveOwnEditMutation.reset();
+    setOwnEdit({ episode, byType });
+  };
+  const updateOwnDraft = (type: RankType, change: Partial<OwnEditDraft>) =>
+    setOwnEdit((prev) => prev?.byType[type] ? { ...prev, byType: { ...prev.byType, [type]: { ...prev.byType[type]!, ...change } } } : prev);
 
   // `team`/`rows`: render only that team's players, padded to the card's rows.
   const pastRankingsElements = (ranking: Ranking, episode: Episode, team?: Team, rows?: number) => {
@@ -459,15 +558,23 @@ const RankingComponent2 = () => {
     // (so a Favorite column already includes whoever went home that episode).
     // Greyed-out contestants stay locked at the bottom, and blank padding
     // cells keep the column the same height as the others.
-    const rankedIds = columnEntries
-      .filter((entry) => entry.contestantId && !entry.eliminated && entry.placement == null)
-      .map((entry) => entry.contestantId as string);
     const lockedIds = columnEntries
       .filter((entry) => entry.contestantId && entry.eliminated)
       .map((entry) => entry.contestantId as string);
-    if (editingRanking?.id === ranking.id) {
-      const editOrder = editingRanking.order.filter(inTeam);
+    // The same draggable column serves an admin's edit (editingRanking) and
+    // the user's own edit (ownEdit).
+    const ownDraft = ownEdit?.byType[ranking.type as RankType];
+    const draft = editingRanking?.id === ranking.id ? editingRanking : ownDraft?.ranking.id === ranking.id ? ownDraft : null;
+    if (draft) {
+      const isOwn = draft === ownDraft;
+      const editOrder = draft.order.filter(inTeam);
       const editLocked = lockedIds.filter(inTeam);
+      const setOrder = (order: string[]) => {
+        const full = team ? mergeTeamOrder(draft.order, team, order, episodeNumber) : order;
+        if (isOwn) updateOwnDraft(ranking.type as RankType, { order: full });
+        else if (editingRanking) setEditingRanking({ ...editingRanking, order: full });
+      };
+      const blankCount = cellCount - editOrder.length - editLocked.length;
       return [
         <EpisodeComponent
           key={`${ranking.id}-editing`}
@@ -475,21 +582,19 @@ const RankingComponent2 = () => {
           isActive
           activeContestants={editOrder}
           eliminatedContestants={editLocked}
-          onReorder={(order) => setEditingRanking({
-            ...editingRanking,
-            order: team ? mergeTeamOrder(editingRanking.order, team, order, episodeNumber) : order,
-          })}
+          onReorder={setOrder}
           onActivate={() => {}}
           contestants={currSeason?.contestants ?? []}
           season={currSeason}
           show={currShow}
-          headingClassName={winnerHeadingClass(team, editingRanking.winningTeam)}
+          headingClassName={winnerHeadingClass(team, draft.winningTeam)}
+          paddedBelow={blankCount > 0}
         />,
-        ...blankCells(cellCount - editOrder.length - editLocked.length, `${ranking.id}-editing-blank`),
+        ...blankCells(blankCount, `${ranking.id}-editing-blank`, true),
       ];
     }
     // A finale column holds placements, not a ranking, so it isn't editable.
-    const canEdit = isAdmin && !editingRanking && !columnEntries.some((entry) => entry.placement != null);
+    const canEdit = isAdmin && !editingRanking && !ownEdit && !columnEntries.some((entry) => entry.placement != null);
     // Raw grid items, not wrapped in a single spanning container — matching
     // InsightsRankingTable's proven pattern. buildPastRankingColumn now pads
     // every column to exactly the season's contestant count, so each column
@@ -503,10 +608,7 @@ const RankingComponent2 = () => {
           key={`${ranking.id}-heading`}
           title={`Edit this ${rankingType === "FAVORITE" ? "Favorite" : "Winner"} ranking`}
           aria-label={`Edit ${rankingType === "FAVORITE" ? "Favorite" : "Winner"} ranking for ${currShow?.rankingMode === "DAILY" ? "day" : "episode"} ${heading}`}
-          onClick={() => {
-            updateRankingMutation.reset();
-            setEditingRanking({ id: ranking.id, episodeNumber, order: rankedIds, winningTeam: ranking.winningTeam ?? null });
-          }}
+          onClick={() => startEditing(ranking, episode)}
         >{heading}</button>
       ) : (
         <div
@@ -707,8 +809,9 @@ const RankingComponent2 = () => {
         show={currShow}
         rowCount={rows}
         headingClassName={winnerHeadingClass(team, winningTeamByEpisode[episode.id])}
+        paddedBelow={isActive && rows != null && rows - shownOrder.length - eliminatedIds.length > 0}
       />,
-      ...(isActive && rows != null ? blankCells(rows - shownOrder.length - eliminatedIds.length, `episode-${episode.id}-pad`) : []),
+      ...(isActive && rows != null ? blankCells(rows - shownOrder.length - eliminatedIds.length, `episode-${episode.id}-pad`, true) : []),
     ];
   };
 
@@ -807,6 +910,87 @@ const RankingComponent2 = () => {
           })}
         </div>;
 
+  // The user's own latest ranking, editable until the next episode airs.
+  // Shown in the countdown bar, which already counts down to that episode.
+  const unitLabel = currShow?.rankingMode === "DAILY" ? "Day" : "Episode";
+  const ownEditLabel = ownEditEpisode?.isPreSeason ? "pre-season" : `${unitLabel} ${ownEditEpisode?.episodeNumber}`;
+  const ownEditButton = ownEditEpisode && !ownEdit && !editingRanking ? (
+    <button
+      type="button"
+      className="ranking-edit-own-button"
+      aria-label={`Edit your rankings for ${ownEditLabel.toLowerCase()}`}
+      onClick={startOwnEdit}
+    >
+      <svg className="ranking-edit-own-icon" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M10.8 2.6l2.6 2.6-7.6 7.6-3.2.6.6-3.2z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+        <path d="M9.4 4l2.6 2.6" stroke="currentColor" strokeWidth="1.4" />
+      </svg>
+      Edit {ownEditLabel} ranking
+    </button>
+  ) : null;
+
+  // While editing: what's being edited, what has changed, and a Save that
+  // says exactly what it will save (only changed types are sent).
+  const typeName = (type: RankType) => (type === "FAVORITE" ? "Favorite" : "Winner");
+  const ownEditGroups = (type: RankType, draft: OwnEditDraft) =>
+    ownEdit ? getTeamGroups(type, draft.order, ownEdit.episode) : null;
+  const changedTypes = ownEdit
+    ? (["FAVORITE", "WINNER"] as RankType[]).filter((type) => {
+        const draft = ownEdit.byType[type];
+        return !!draft && (draft.order.join() !== draft.seed.join() || draft.winningTeam !== draft.seedTeam);
+      })
+    : [];
+  const missingOwnTeamPick = !!ownEdit && changedTypes.some((type) => {
+    const draft = ownEdit.byType[type]!;
+    return !!ownEditGroups(type, draft) && !draft.winningTeam;
+  });
+  const saveOwnEdit = () => {
+    if (!ownEdit || !currSeason) return;
+    const { episode } = ownEdit;
+    saveOwnEditMutation.mutate(changedTypes.map((type) => {
+      const draft = ownEdit.byType[type]!;
+      const groups = ownEditGroups(type, draft);
+      const byTeam = isTraitorsShow && type === "WINNER" && !episode.isPreSeason;
+      return {
+        userId: user.id,
+        episodeId: episode.id,
+        type,
+        ...(byTeam ? { teamOrders: splitByWinnerTeam(draft.order, episode.episodeNumber, currSeason) } : { rankings: draft.order }),
+        ...(groups && draft.winningTeam ? { winningTeam: draft.winningTeam } : {}),
+      };
+    }));
+  };
+  const winnerDraft = ownEdit?.byType.WINNER;
+  const ownEditBar = ownEdit ? (
+    <div className="ranking-own-edit-bar" role="group" aria-label="Edit your ranking">
+      <span className="ranking-own-edit-status">
+        Editing {ownEdit.episode.isPreSeason ? "pre-season" : `${unitLabel} ${ownEdit.episode.episodeNumber}`} ·{" "}
+        {changedTypes.length === 0 ? "No changes yet" : `${changedTypes.map(typeName).join(" & ")} changed`}
+      </span>
+      {rankingType === "WINNER" && winnerDraft && ownEditGroups("WINNER", winnerDraft) &&
+        teamChoice("Winning team", winnerDraft.winningTeam, (team) => updateOwnDraft("WINNER", { winningTeam: team }))}
+      {saveOwnEditMutation.isError && (
+        <span className="ranking-edit-error">
+          {String(saveOwnEditMutation.error?.message ?? "").includes("Editing closed")
+            ? `Editing closed: the next ${unitLabel.toLowerCase()} has started.`
+            : "Couldn't save. Try again."}
+        </span>
+      )}
+      <div className="ranking-own-edit-actions">
+        <AdminUI.SecondaryButton onClick={() => setOwnEdit(null)} disabled={saveOwnEditMutation.isPending}>Cancel</AdminUI.SecondaryButton>
+        <AdminUI.PrimaryButton
+          size="sm"
+          disabled={changedTypes.length === 0 || missingOwnTeamPick || saveOwnEditMutation.isPending}
+          onClick={saveOwnEdit}
+        >
+          {saveOwnEditMutation.isPending
+            ? "Saving..."
+            : changedTypes.length === 2 ? "Save both" : changedTypes.length === 1 ? `Save ${typeName(changedTypes[0])}` : "Save"}
+        </AdminUI.PrimaryButton>
+      </div>
+    </div>
+  ) : null;
+
   // Functions rather than ready-made elements, so a render that only shows
   // the loading circle (see tableShowId) doesn't build every icon element.
   const renderRankingContainer = () => <div className="ranking-container">
@@ -903,7 +1087,7 @@ const RankingComponent2 = () => {
           <>
             {/* Fed the full, unfiltered episode list (not rankableEpisodes) —
                 it needs to see not-yet-rankable episodes to find "next up". */}
-            <RankingCountdown episodes={currSeason?.episodes ?? []} rankingMode={currShow?.rankingMode} episodeLengthMinutes={currShow?.episodeLengthMinutes} premiereDate={currSeason?.premiereDate} startDate={currSeason?.startDate} endDate={currSeason?.endDate} resultsPending={finalePending} />
+            <RankingCountdown episodes={currSeason?.episodes ?? []} rankingMode={currShow?.rankingMode} episodeLengthMinutes={currShow?.episodeLengthMinutes} premiereDate={currSeason?.premiereDate} startDate={currSeason?.startDate} endDate={currSeason?.endDate} resultsPending={finalePending} action={user && photosReady && tableReady ? ownEditBar ?? ownEditButton : null} />
             <main className="rankings-main">
               {/* Not fullPage: mid-viewport lands on the countdown on mobile,
                   where the top bar is much taller. */}

@@ -253,6 +253,130 @@ describe("RankingComponent2", () => {
     });
   });
 
+  describe("editing your latest ranking before the next episode airs", () => {
+    const upcoming: Episode = { id: "e2", episodeNumber: 2, seasonId: "se1", airDate: "2999-01-01T00:00:00.000Z" };
+    const aired: Episode = { ...upcoming, airDate: "2020-01-08T00:00:00.000Z" };
+    const pastRanking: Ranking = { id: "r1", userId: "u1", episodeId: "e1", type: "FAVORITE", contestantIds: ["c2", "c1"], episode: { ...episode1 } };
+    const withEpisodes = (...episodes: Episode[]) =>
+      vi.spyOn(queries, "useShowTree").mockReturnValue({
+        data: { ...show, seasons: [{ ...season, episodes }] },
+        isLoading: false,
+      } as any);
+    beforeEach(() => {
+      vi.spyOn(queries, "useUserRankings").mockReturnValue({ data: [pastRanking], isLoading: false } as any);
+    });
+
+    const bothSubmitted = () =>
+      vi.spyOn(queries, "useUserRankings").mockReturnValue({
+        data: [pastRanking, { ...pastRanking, id: "r2", type: "WINNER", contestantIds: ["c1", "c2"] }],
+        isLoading: false,
+      } as any);
+
+    it("opens an edit mode on the submitted column, separate from Submit Rankings", async () => {
+      withEpisodes(episode1, upcoming);
+      const user = userEvent.setup();
+      renderPage();
+      // Non-admins never get the per-column heading buttons.
+      expect(screen.queryByRole("button", { name: /^Edit Favorite ranking/ })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Edit your rankings for episode 1" })).toHaveTextContent("Edit Episode 1 ranking");
+      await user.click(screen.getByRole("button", { name: "Edit your rankings for episode 1" }));
+      expect(screen.getByTestId("active-1")).toHaveTextContent("active");
+      expect(screen.getByTestId("order-1")).toHaveTextContent("c2,c1");
+      // Not an active episode: no chip, and Submit Rankings stays disabled.
+      expect(screen.queryByRole("button", { name: "Remove Episode 1" })).not.toBeInTheDocument();
+      expect(screen.getByText("Submit Rankings")).toHaveClass("button-inactive");
+      expect(screen.getByText(/Editing Episode 1 · No changes yet/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+      expect(screen.queryByRole("button", { name: /Edit your/ })).not.toBeInTheDocument();
+    });
+
+    it("saves only the ranking that changed", async () => {
+      withEpisodes(episode1, upcoming);
+      bothSubmitted();
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(screen.getByRole("button", { name: "Edit your rankings for episode 1" }));
+      await user.click(screen.getByText("reorder-1"));
+      expect(screen.getByText(/Editing Episode 1 · Favorite changed/)).toBeInTheDocument();
+      expect(screen.getByText("Submit Rankings")).toHaveClass("button-inactive");
+      await user.click(screen.getByRole("button", { name: "Save Favorite" }));
+      expect(util.submitRankings).toHaveBeenCalledWith(
+        [{ userId: "u1", episodeId: "e1", type: "FAVORITE", rankings: ["c1", "c2"] }],
+        expect.anything()
+      );
+      expect(await screen.findByRole("button", { name: "Edit your rankings for episode 1" })).toBeInTheDocument();
+    });
+
+    it("keeps both drafts across tab switches and saves both together", async () => {
+      withEpisodes(episode1, upcoming);
+      bothSubmitted();
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(screen.getByRole("button", { name: "Edit your rankings for episode 1" }));
+      await user.click(screen.getByText("reorder-1"));
+      await user.click(screen.getByText("Winner"));
+      expect(screen.getByTestId("order-1")).toHaveTextContent("c1,c2");
+      await user.click(screen.getByText("reorder-1"));
+      await user.click(screen.getByText("Favorite"));
+      expect(screen.getByTestId("order-1")).toHaveTextContent("c1,c2");
+      expect(screen.getByText(/Favorite & Winner changed/)).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Save both" }));
+      expect(util.submitRankings).toHaveBeenCalledWith(
+        [
+          { userId: "u1", episodeId: "e1", type: "FAVORITE", rankings: ["c1", "c2"] },
+          { userId: "u1", episodeId: "e1", type: "WINNER", rankings: ["c2", "c1"] },
+        ],
+        expect.anything()
+      );
+    });
+
+    it("leaves an unsubmitted type alone", async () => {
+      withEpisodes(episode1, upcoming);
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(screen.getByRole("button", { name: "Edit your rankings for episode 1" }));
+      await user.click(screen.getByText("Winner"));
+      // Winner was never submitted: its ordinary, not-yet-activated column.
+      expect(screen.getByTestId("active-1")).toHaveTextContent("inactive");
+    });
+
+    it("cancels without saving, showing the submitted column again", async () => {
+      withEpisodes(episode1, upcoming);
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(screen.getByRole("button", { name: "Edit your rankings for episode 1" }));
+      await user.click(screen.getByText("reorder-1"));
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(util.submitRankings).not.toHaveBeenCalled();
+      expect(screen.queryByTestId("episode-1")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Edit your rankings for episode 1" })).toBeInTheDocument();
+    });
+
+    it("isn't offered once the next episode has aired", () => {
+      withEpisodes(episode1, aired);
+      renderPage();
+      expect(screen.queryByRole("button", { name: /Edit your/ })).not.toBeInTheDocument();
+    });
+
+    it("isn't offered with no next episode scheduled", () => {
+      withEpisodes(episode1);
+      renderPage();
+      expect(screen.queryByRole("button", { name: /Edit your/ })).not.toBeInTheDocument();
+    });
+
+    it("only offers the latest submission", () => {
+      const episode3: Episode = { id: "e3", episodeNumber: 3, seasonId: "se1", airDate: "2999-01-08T00:00:00.000Z" };
+      withEpisodes(episode1, aired, episode3);
+      vi.spyOn(queries, "useUserRankings").mockReturnValue({
+        data: [pastRanking, { ...pastRanking, id: "r2", episodeId: "e2", episode: { ...aired } }],
+        isLoading: false,
+      } as any);
+      renderPage();
+      expect(screen.getByRole("button", { name: "Edit your rankings for episode 2" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Edit your rankings for episode 1" })).not.toBeInTheDocument();
+    });
+  });
+
   it("locks unranked episodes, disables Submit and shows the ended message once the season's endDate has passed", () => {
     vi.spyOn(queries, "useShowTree").mockReturnValue({
       data: { ...showTree, seasons: [{ ...season, endDate: "2021-01-01T00:00:00.000Z" }] },

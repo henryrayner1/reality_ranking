@@ -201,6 +201,83 @@
   transition: background-color 0.15s, border-color 0.15s, color 0.15s;
 }
 
+/* The user's own latest ranking, editable until the next episode airs:
+   a pill in the countdown bar (RankingCountdown's `action`). */
+.ranking-edit-own-button {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.8rem;
+  white-space: nowrap;
+  background-color: var(--rk-card-raised);
+  color: var(--rk-accent-text);
+  border: 1px solid var(--rk-accent);
+  border-radius: 999px;
+  box-shadow: 0 1px 2px rgba(20, 16, 60, 0.06);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.ranking-edit-own-button:hover {
+  background-color: var(--rk-accent);
+  color: #fff;
+}
+
+.ranking-edit-own-icon {
+  flex: none;
+  width: 0.85rem;
+  height: 0.85rem;
+  margin-right: 0.3rem;
+}
+
+/* Edit mode on the user's own ranking: the countdown bar shows what's being
+   edited, what changed, Cancel and Save. */
+.ranking-own-edit-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.ranking-own-edit-actions {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.ranking-own-edit-status {
+  color: var(--rk-accent-text);
+  font-weight: 600;
+}
+
+/* A border around an active column's contestant cells (being ranked or
+   edited; not its heading). The column is separate grid cells (see
+   CLAUDE.md's grid rules), so each cell draws its share: left and right edges
+   on every cell, the top on the first, the bottom on the last. An overlay
+   rather than a border, so no cell changes size. Classes set by
+   EpisodeComponent and blankCells. */
+.ranking-grid .column-border {
+  position: relative;
+}
+
+.ranking-grid .column-border::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  border-left: 2px solid var(--rk-accent);
+  border-right: 2px solid var(--rk-accent);
+}
+
+.ranking-grid .column-border-top::after {
+  border-top: 2px solid var(--rk-accent);
+}
+
+.ranking-grid .column-border-bottom::after {
+  border-bottom: 2px solid var(--rk-accent);
+}
+
 .remove-button-icon {
   flex: none;
   width: 0.95rem;

@@ -26,6 +26,15 @@ describe("RankingCountdown", () => {
     expect(screen.queryByText(/Ranking opens in/)).not.toBeInTheDocument();
   });
 
+  it("shows the given action beside the countdown", () => {
+    const episodes: Episode[] = [
+      { id: "e1", episodeNumber: 3, seasonId: "s1", airDate: "2026-01-01T02:00:00.000Z" },
+    ];
+    render(<RankingCountdown episodes={episodes} action={<button type="button">Edit Episode 2 ranking</button>} />);
+    expect(screen.getByText(/Episode 3 airs in/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit Episode 2 ranking" })).toBeInTheDocument();
+  });
+
   it("only shows 'ranking opens in' once the episode has aired but ranking isn't open yet", () => {
     const episodes: Episode[] = [
       { id: "e1", episodeNumber: 3, seasonId: "s1", airDate: "2025-12-31T23:30:00.000Z" },

@@ -157,6 +157,34 @@ export const isSeasonEnded = (
   return !Number.isNaN(endMs) && now >= endMs;
 };
 
+// A user can edit their own submitted ranking until the next real episode
+// (the lowest-numbered later non-pre-season episode with an airDate) airs, so
+// a correction still counts going into that episode, like predictions. A
+// pre-season ranking's next episode is episode 1; a DAILY day row's next is
+// the following day's Eastern midnight. With no later episode scheduled the
+// ranking is locked (null deadline). Admins bypass this on the server.
+// Kept in sync by hand with backend/src/utils/episodeRankability.ts.
+export const getRankingEditDeadlineMs = (
+  episode: { episodeNumber: number },
+  season: { episodes?: { episodeNumber: number; isPreSeason?: boolean; airDate?: string | Date | null }[] } | null | undefined
+): number | null => {
+  const next = (season?.episodes ?? [])
+    .filter((e) => !e.isPreSeason && !!e.airDate && e.episodeNumber > episode.episodeNumber)
+    .sort((a, b) => a.episodeNumber - b.episodeNumber)[0];
+  if (!next) return null;
+  const ms = new Date(next.airDate as string | Date).getTime();
+  return Number.isNaN(ms) ? null : ms;
+};
+
+export const isRankingEditOpen = (
+  episode: { episodeNumber: number },
+  season: { endDate?: string | null; episodes?: { episodeNumber: number; isPreSeason?: boolean; airDate?: string | Date | null }[] } | null | undefined,
+  now: number = Date.now()
+): boolean => {
+  const deadline = getRankingEditDeadlineMs(episode, season);
+  return deadline != null && now < deadline && !isSeasonEnded(season, now);
+};
+
 // How long after a finale airs its column keeps showing "results pending"
 // while no results have been entered. Older ended seasons that never had
 // finale results logged would otherwise show as pending forever.
